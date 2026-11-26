@@ -2262,7 +2262,7 @@ int main(void)
     pointer_src.input_src_event_read_cb = ipgui_sdl_mouse_event_poll;
 
     ipgui_screen_init(&main_screen, &sdl_drv);
-    ipgui_sdl_screen_init(&main_screen);
+    ipgui_sdl_screen_init(&main_screen);//用户自己需要写的屏幕初始化
 
     if (g_sdl_private.window) {
         SDL_SetWindowTitle(g_sdl_private.window,

@@ -3,6 +3,7 @@
 #include "ipgui_bmp_dec.h"
 #include "ipgui_gradient_color.h"
 #include "ipgui_draw_polygon.h"
+#include "ipgui_screen.h"
 
 ipgui_err_t ipgui_bmp_dec_module_init(void);
 __IPGUI_API__ __IPGUI_INIT__ ipgui_err_t ipgui_init(void)
@@ -29,4 +30,18 @@ __IPGUI_API__ __IPGUI_INIT__ ipgui_err_t ipgui_init(void)
 #endif
 
     return IPGUI_ERR_OK;
+}
+
+/* 周期调用 */
+__IPGUI_API__ ipgui_core_loop(ipgui_scr_t * scr, ipgui_tick_t tick)
+{
+    // ipgui_input_src_evt_t evt;
+    // while (input_src.input_src_event_read_cb(input_src.priv_data, &evt)
+    //         == IPGUI_ERR_READ_INPUT_SRC_EVT_OK) {
+    //     if (ipgui_norm_queue_post(&dispatcher.evt_queue, &evt, sizeof(evt))
+    //         != IPGUI_ERR_OK) { /* 队列满，按产品策略处理 */ }
+    // }
+    // ipgui_dispatch_input_event(&dispatcher);
+    // ipgui_anim_update_all();
+    // ipgui_screen_render(&screen);
 }

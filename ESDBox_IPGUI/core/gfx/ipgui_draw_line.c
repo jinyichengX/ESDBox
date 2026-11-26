@@ -20,8 +20,7 @@ __IPGUI_API__ void ipgui_draw_line_classic(
     if (style->paint.type == IPGUI_PAINT_IMAGE)
         return;
 
-    /* 零长度线：Wu 算法会落到 dx_abs == dy_abs == 0，后面除以 dy_abs 直接触发
-     * 整数除零异常。这里按一个像素处理，与 generic 版本的退化行为保持一致。 */
+    /* 处理单点线 */
     if ((line->start.x == line->end.x) && (line->start.y == line->end.y)) {
         ipgui_aabb_t px;
         px.start = line->start;
@@ -176,6 +175,9 @@ __IPGUI_API__ void ipgui_draw_line_classic(
                     } else if (style->paint.src.grad_src.grad_type == IPGUI_GRADIENT_TYPE_CONIC) {
                         ipgui_conic_gradient_color_get(&style->paint.src.grad_src.grad.conic_grad, ipgui_get_conic_gradient_pos_at_xy(&style->paint.src.grad_src.grad.conic_grad, x, y), &paint_cr);
                     }
+                } else {
+                    /* not support now */
+                    ipgui_dbg_warning("warning: classic line not support picture now");
                 }
 
                 premult = ipgui_color_combine_opacity_and_premultiply(&paint_cr, alpha);
@@ -197,6 +199,9 @@ __IPGUI_API__ void ipgui_draw_line_classic(
                     } else if (style->paint.src.grad_src.grad_type == IPGUI_GRADIENT_TYPE_CONIC) {
                         ipgui_conic_gradient_color_get(&style->paint.src.grad_src.grad.conic_grad, ipgui_get_conic_gradient_pos_at_xy(&style->paint.src.grad_src.grad.conic_grad, x, y), &paint_cr);
                     }
+                } else {
+                    /* not support now */
+                    ipgui_dbg_warning("warning: classic line not support picture now");
                 }
 
                 premult = ipgui_color_combine_opacity_and_premultiply(&paint_cr, alpha);
