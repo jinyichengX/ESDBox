@@ -186,7 +186,7 @@ all : $(build_dir) $(build_dir)/$(target) debug_info
 #非交叉编译一般不需要链接脚本
 link_script := 
 
-$(build_dir)/$(target) : $(obj_files)
+$(build_dir)/$(target) : $(obj_files)  #所有的目标:依赖在第一阶段就已经展开了
 	$(CC) -v $(link_script) $^ -o $@ $(link_flags)
 #windows上编译x86程序使用ld链接就会产生错误，缺少C库不知道怎么解决，要手动添加一堆屌东西妈的，只能用gcc链接
 #$(LD) $(link_script) $^ -o $@ $(link_flags)
@@ -198,11 +198,11 @@ $(build_dir)/%.o : %.c
 $(build_dir)/%.o : %.s
 	$(CC) -Wall $(s_flags) -c $< -o $@
 
-$(build_dir) :
-	mkdir $@
+$(build_dir):
+	md "$@"
 
 $(lib_dir) :
-	mkdir $@
+	md "$@"
 
 debug_info:
 	@echo $(BUILD_INFO)
@@ -219,4 +219,8 @@ echo:
 	@echo $(link_flags)
 
 clean:
-	-rm -fr $(build_dir)/*.o $(build_dir)/*.coff $(build_dir)/*.exe
+	-del $(subst /,\,$(build_dir))\*.o $(subst /,\,$(build_dir))\*.exe
+
+.PHONY:echo1
+echo1:
+	$(CC) -MM $(addprefix -I,$(include_dir)) ./ESDBox_IPGUI/core/composite/blend_color/ipgui_blend_color.c

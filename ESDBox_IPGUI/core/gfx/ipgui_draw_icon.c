@@ -2,48 +2,6 @@
 #include "ipgui_debug.h"
 #include "ipgui_mask_buf.h"
 
-/* some fixed macros */
-#ifndef IPGUI_FIXED_BITS
-#define IPGUI_FIXED_BITS 10
-#endif
-
-#ifndef IPGUI_FIXED_PRECI
-#define IPGUI_FIXED_PRECI (1 << IPGUI_FIXED_BITS) /* 像素精度1/(1 << 10) = 1/1024 ≈ 0.000976 */
-#endif
-
-#ifndef IPGUI_FIXED_MASK
-#define IPGUI_FIXED_MASK ((~0U) << IPGUI_FIXED_BITS)
-#endif
-
-#ifndef IPGUI_FIXED_HALF
-#define IPGUI_FIXED_HALF  (1 << (IPGUI_FIXED_BITS - 1))
-#endif
-
-/* 计算定点数前面的整数点（向负无穷方向） */
-#ifndef IPGUI_FIXED_FLOOR
-#define IPGUI_FIXED_FLOOR(fixed_val) ((fixed_val) >> IPGUI_FIXED_BITS)
-#endif
-
-/* 计算定点数后面的整数点（向正无穷方向） */
-#ifndef IPGUI_FIXED_CEIL
-#define IPGUI_FIXED_CEIL(fixed_val) ((fixed_val + IPGUI_FIXED_PRECI - 1) >> IPGUI_FIXED_BITS)
-#endif
-
-__IPGUI_STATIC__ __IPGUI_INLINE__ ipgui_scoord_t fixed_mult(ipgui_scoord_t a, ipgui_scoord_t b)
-{
-    s8_t sign = 1;
-    ipgui_scoord_t c;
-    
-    /* 处理符号，转为正数计算 */
-    if (a < 0) { a = -a; sign = -sign; }
-    if (b < 0) { b = -b; sign = -sign; }
-    
-    /* 计算：c = (a * b + 0.5) >> IPGUI_FIXED_BITS */
-    c = (ipgui_scoord_t)(((s64_t)a * b + IPGUI_FIXED_HALF) >> IPGUI_FIXED_BITS);
-    
-    return (sign > 0) ? c : -c;
-}
-
 __IPGUI_STATIC__ __IPGUI_INLINE__ ipgui_scoord_t fixed_div(ipgui_scoord_t a, ipgui_scoord_t b)
 {
     s8_t sign = 1;

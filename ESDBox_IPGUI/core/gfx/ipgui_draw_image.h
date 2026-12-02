@@ -6,13 +6,7 @@ extern "C" {
 #endif
 
 #include "ipgui_blend.h"
-
-typedef struct {
-    /* T = |a  b|
-     *     |c  d|
-     */
-    ipgui_scoord_t      a, b, c, d;
-}ipgui_trans_mat_t;
+#include "ipgui_transform.h"
 
 typedef struct {
 
