@@ -81,7 +81,8 @@ __IPGUI_API__ s32_t ipgui_cos(s32_t angle)
     return ipgui_sin(angle + 90);   /* cosα = sin(π/2+α) 或 cosα = sin(π/2－α) */
 }
 
-#if defined(IPGUI_USE_FPU)
+/* 删掉 */
+#if defined(IPGUI_USE_FPU) 
 #define IPGUI_FIXED2FLOAT(x) ((double)(x) / IPGUI_PIXEL_PRECI)
 __IPGUI_API__ float ipgui_float_sqrt(ipgui_scoord_t a)
 {

@@ -78,6 +78,9 @@ typedef struct ipgui_scr_ctx{
 #if IPGUI_FPS_MONITOR_ON == 1
     /* 屏幕的实时fps */
     u16_t                  fps;
+    u16_t                  frame_cnt;
+    ipgui_tick_t           frame_cnt_start_tick;
+    u8_t                   fps_inited;
 #endif
 }ipgui_scr_t;
 
@@ -121,11 +124,12 @@ extern __IPGUI_API__ void        ipgui_screen_fill_region(
 extern __IPGUI_API__ void        ipgui_screen_flush(
                                         ipgui_scr_t        * scr);
 
+extern __IPGUI_API__ void        ipgui_screen_render(
+                                        ipgui_scr_t        * scr);
+
 extern __IPGUI_API__ void        ipgui_screen_handle_widget_event(
                                         ipgui_scr_t        * scr, 
                                         ipgui_widget_evt_t * evt);
-
-extern __IPGUI_API__ void        ipgui_screen_fps(ipgui_scr_t * scr);
 
 /* 重排当前页所有 layout_dirty 的容器
  *

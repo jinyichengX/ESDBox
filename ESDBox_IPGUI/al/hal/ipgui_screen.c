@@ -5,6 +5,7 @@
 #include "ipgui_debug.h"
 #include "ipgui_pattle.h"
 #include "ipgui_blend_color.h"
+#include "ipgui_time.h"
 
 __IPGUI_API__ void ipgui_scr_set_bg_color(ipgui_scr_t * scr, ipgui_color_t color)
 {
@@ -40,6 +41,10 @@ __IPGUI_API__ ipgui_err_t ipgui_screen_init(ipgui_scr_t * scr, ipgui_scr_drv_t *
 
     /* set default background color: white and fully opaque */
     IPGUI_COLOR_SET(scr->bg_color, 255, IPGUI_COLOR_WHITE);
+
+#if IPGUI_FPS_MONITOR_ON == 1
+    scr->fps_inited = 0;
+#endif
 
     return IPGUI_ERR_OK;
 }
@@ -335,6 +340,31 @@ __IPGUI_API__ void ipgui_layout_update(ipgui_scr_t * scr)
     ipgui_layout_update_recurse(&scr->pages[scr->act_page].root);
 }
 
+#if IPGUI_FPS_MONITOR_ON == 1
+/* 计算FPS */
+__IPGUI_STATIC__ void ipgui_screen_fps(ipgui_scr_t * scr)
+{
+    ipgui_tick_t now = ipgui_tick_now();
+    ipgui_tick_t elapsed = now - scr->frame_cnt_start_tick;
+
+    if (!scr->fps_inited) {
+        scr->fps_inited = 1;
+        scr->frame_cnt = 0;
+        scr->frame_cnt_start_tick = now;
+        return;
+    }
+
+    scr->frame_cnt ++;
+    u16_t elapsed_ms = ipgui_tick2millis(elapsed);
+
+    if (elapsed_ms >= 1000) {
+        scr->fps = (scr->frame_cnt * 1000 + (elapsed_ms >> 1)) / elapsed_ms;
+        scr->frame_cnt = 0;
+        scr->frame_cnt_start_tick = now;
+    }
+}
+#endif
+
 /* 
  * ipgui_screen_render
  * 屏幕渲染主入口——在每次帧刷新时调用。
@@ -351,7 +381,12 @@ __IPGUI_API__ void ipgui_screen_render(ipgui_scr_t * scr)
     ipgui_layout_update(scr);
 
     /* check if the screen have dirty region */
-    if (scr->dirty.pool_num == 0) return;
+    if (scr->dirty.pool_num == 0) {
+#if IPGUI_FPS_MONITOR_ON == 1 /* 依然计算FPS */
+    ipgui_screen_fps(scr);
+#endif
+      return;
+    }
 
     /* 渲染前最优合并一次 */
     ipgui_dirty_rect_flush(&scr->dirty);
@@ -367,6 +402,9 @@ __IPGUI_API__ void ipgui_screen_render(ipgui_scr_t * scr)
     ipgui_dirty_rect_mgr_reset(&scr->dirty);
 
     ipgui_screen_flush(scr);
+#if IPGUI_FPS_MONITOR_ON == 1
+    ipgui_screen_fps(scr);
+#endif
 }
 
 /*
@@ -569,11 +607,3 @@ __IPGUI_API__ void ipgui_screen_fill_region(ipgui_scr_t * scr,
         scr->drv->fill_region(scr, x1, y1, x2, y2, pix_buf, stride);
     }
 }
-
-#if IPGUI_FPS_MONITOR_ON == 1
-/* 计算FPS */
-__IPGUI_API__ void ipgui_screen_fps(ipgui_scr_t * scr)
-{
-  ;
-}
-#endif
