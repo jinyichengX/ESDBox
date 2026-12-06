@@ -105,7 +105,6 @@ csrc_dir += $(makefile_dir)/ESDBox_IPGUI/base/src\
 			$(makefile_dir)/ESDBox_IPGUI/core/image/decoder\
 			$(makefile_dir)/ESDBox_IPGUI/core/image/proc\
 			$(makefile_dir)/ESDBox_IPGUI/core/image/show\
-			$(makefile_dir)/ESDBox_IPGUI/core/vector_render\
 			$(makefile_dir)/ESDBox_IPGUI/core/ui/widget_manager\
 			$(makefile_dir)/ESDBox_IPGUI/core/ui\
 			$(makefile_dir)/ESDBox_IPGUI/core/ui/animation\
@@ -136,7 +135,6 @@ include_dir += $(makefile_dir)/ESDBox_IPGUI/base/inc\
 			$(makefile_dir)/ESDBox_IPGUI/core/image/decoder\
 			$(makefile_dir)/ESDBox_IPGUI/core/image/proc\
 			$(makefile_dir)/ESDBox_IPGUI/core/image/show\
-			$(makefile_dir)/ESDBox_IPGUI/core/vector_render\
 			$(makefile_dir)/ESDBox_IPGUI/core/ui/widget_manager\
 			$(makefile_dir)/ESDBox_IPGUI/core/ui\
 			$(makefile_dir)/ESDBox_IPGUI/core/ui/animation\
@@ -194,6 +192,9 @@ $(build_dir)/$(target) : $(obj_files)  #所有的目标:依赖在第一阶段就
 
 $(build_dir)/%.o : %.c
 	$(CC) -Wall $(c_flags) -c $< -o $@
+
+# FreeType 平滑光栅器：只让 ftgrays.c 走 STANDALONE_ 分支（需要 core/gfx/ftimage.h）
+$(build_dir)/ftgrays.o : c_flags += -DSTANDALONE_ -DFALL_THROUGH=
 
 $(build_dir)/%.o : %.s
 	$(CC) -Wall $(s_flags) -c $< -o $@

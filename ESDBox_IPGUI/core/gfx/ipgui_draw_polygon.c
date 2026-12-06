@@ -16,7 +16,7 @@ __IPGUI_STATIC__ void ipgui_polygon_line_ras(
                 ipgui_polygon_style_t * attr);
 
 #define EDGE_EMBED_NUM 10
-#define EDGE_MAX_SLOPE 5
+#define EDGE_MAX_SLOPE 5//根本不需要EDGE_MAX_SLOPE这个参数是吗，如果预分配的CELL池中的CELL数量和self一行的X跨度一样，那么肯定是够的
 /* 每条边在单条扫描线上最多允许贡献 EDGE_MAX_SLOPE 个 cell，
  * 整条扫描线最多按 EDGE_EMBED_NUM 条边估算
  */

@@ -8,13 +8,8 @@ extern "C" {
 #endif
 
 typedef struct {
-    /* bg color or bg gradient or bg image*/
     ipgui_paint_t      paint;
-
-    /* bg opacity */
     u8_t               opacity;
-
-    /* bg blend mode */
     ipgui_blend_mode_t blend_mode;
 }ipgui_triangle_style_t;
 
