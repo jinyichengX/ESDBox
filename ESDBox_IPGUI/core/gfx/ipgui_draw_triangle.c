@@ -200,14 +200,7 @@ __IPGUI_API__ void ipgui_draw_triangle(
                 ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
 
                 u8_t * mask_buf = mask + w * (y - mask_aabb.start.y);
-#if 0
-                /* 逐像素遍历 */
-                for (int j = 0; j < w; j ++) {
-                    mask_buf[j] = ((u32_t)ipgui_edge_halfplane_mask(&em1, mask_aabb.start.x + j) * ipgui_edge_halfplane_mask(&em2, mask_aabb.start.x + j) + 255) >> 8;
-                }
-#else
                 fill_mask_two_edges(mask_buf, mask_aabb.start.x, w, e_right, e_left);
-#endif
             }
             ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
             tri_h -= current_h;
@@ -250,14 +243,7 @@ _ras_top_tri:
                 ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
 
                 u8_t * mask_buf = mask + w * (y - mask_aabb.start.y);
-#if 0
-                /* 逐像素遍历 */
-                for (int j = 0; j < w; j ++) {
-                    mask_buf[j] = ((u32_t)ipgui_edge_halfplane_mask(&em1, mask_aabb.start.x + j) * ipgui_edge_halfplane_mask(&em2, mask_aabb.start.x + j) + 255) >> 8;
-                }
-#else         
                 fill_mask_two_edges(mask_buf, mask_aabb.start.x, w, e_right, e_left);
-#endif
             }
             ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
             tri_h -= current_h;

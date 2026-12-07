@@ -411,6 +411,89 @@ __IPGUI_STATIC__ void ipgui_draw_skew_line(
     draw_w = ipgui_aabb_width (&draw);
     draw_h = ipgui_aabb_height(&draw);
 
+#if 1 /* 窄带优化版本 */
+    u8_t * mask = ipgui_mask_buf_acquire(draw_w, 1, &res_h);
+    if ((!res_h) || (!mask)) {
+        ipgui_dbg_error("error: line rasterization failed to acquire mask buffer\r\n");
+        return;
+    }
+
+    ipgui_edge_wdf_param_t param;
+    param = ipgui_edge_wdf_param_init(
+        line->start.x,
+        line->start.y,
+        line->end.x,
+        line->end.y);
+
+    ipgui_edge_wdf_mask_dsc_t mask_dsc;
+    ipgui_gen_edge_wdf_mask_dsc(
+        &mask_dsc,
+        &param,
+        draw.start.y,
+        style->width);
+
+    ipgui_edge_param_t   cross_start;
+    edge_halfplane_dir_t cross_start_dir;
+    ipgui_edge_param_t   cross_end;
+    edge_halfplane_dir_t cross_end_dir;
+    init_cross_edge(&param, 1, &cross_start, &cross_start_dir);
+    init_cross_edge(&param, 0, &cross_end,   &cross_end_dir);
+
+    ipgui_coord_t y;
+    for (y = draw.start.y; y <= draw.end.y; y ++) {
+        ipgui_coord_t x_left, x_right;
+        ipgui_coord_t gx0, gx1, len;
+
+        /* 与 ipgui_edge_wdf_mask 内部相同的跨度计算 */
+        if (mask_dsc.x_idx.frac) {
+            x_left  = mask_dsc.x_idx.inte - mask_dsc.x_half_span;
+            x_right = mask_dsc.x_idx.inte + 1 + mask_dsc.x_half_span;
+        } else {
+            x_left  = mask_dsc.x_idx.inte - mask_dsc.x_half_span;
+            x_right = mask_dsc.x_idx.inte + mask_dsc.x_half_span;
+        }
+
+        gx0 = IPGUI_MAX(x_left,  draw.start.x);
+        gx1 = IPGUI_MIN(x_right, draw.end.x);
+
+        if (gx0 <= gx1) {
+            ipgui_aabb_t row;
+            len = gx1 - gx0 + 1;
+
+            ipgui_edge_wdf_mask(&mask_dsc, gx0, mask, len);
+
+            row.start.x = gx0;
+            row.end.x   = gx1;
+            row.start.y = y;
+            row.end.y   = y;
+
+            edge_clip_mask_with_aa(
+                &cross_start,
+                cross_start_dir,
+                mask,
+                &row,
+                len);
+            edge_clip_mask_with_aa(
+                &cross_end,
+                cross_end_dir,
+                mask,
+                &row,
+                len);
+
+            ipgui_blend(
+                surf,
+                clip,
+                &row,
+                &style->paint,
+                style->opacity,
+                mask,
+                &row,
+                style->blend_mode);
+        }
+
+        ipgui_edge_wdf_mask_dsc_next_y(&mask_dsc);
+    }
+#else
     u8_t * mask = ipgui_mask_buf_acquire(draw_w, draw_h, &res_h);
     if ((!res_h) || (!mask)) {
         ipgui_dbg_error("error: line rasterization failed to acquire mask buffer\r\n");
@@ -486,6 +569,7 @@ __IPGUI_STATIC__ void ipgui_draw_skew_line(
 
         draw_h -= current_h;
     }
+#endif
 
     if (style->cap == IPGUI_LINE_CAP_ROUND) {
         /* draw circle endpoints */
