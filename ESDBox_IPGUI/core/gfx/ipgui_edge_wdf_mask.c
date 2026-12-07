@@ -108,13 +108,12 @@ __IPGUI_API__ ipgui_coord_t ipgui_edge_wdf_x_halfspan(
     ipgui_edge_wdf_param_t * param,
     ipgui_coord_t            width)
 {
-    /* 随便选取一个直线端点向右单点步进试探
-     * 直到 d^2 <= (Ax0 + By0 + C)^2 / (A^2 + B^2) 
-     * 附：点到直线距离公式d = |Ax0 + By0 + C| / sqrt(A^2 + B^2)
+    /* 需要找到最小的 k >= 1，使得
+     * (a*(x1+k) + b*y1 + c)^2 >= 阈值。
+     * 原版从 k=1 逐点线性试探，平坦线跨度很大时很慢；
+     * 这里改成“指数扩张 + 二分”，求同一个第一个满足点，
+     * 返回值与原版一致：x_half_span = k + 1。
      */
-    ipgui_coord_t x_step = param->x1 + 1;
-    ipgui_coord_t x_half_span;
-    
     /* 全部用 64 位计算：线宽或坐标较大时，32 位乘法会溢出，
      * 导致半跨度退化成 2，粗线会被画成细线 */
     s64_t half_w2 = width >> 1;
@@ -124,22 +123,37 @@ __IPGUI_API__ ipgui_coord_t ipgui_edge_wdf_x_halfspan(
 
     s64_t a2_plus_b2 = (s64_t)param->a * param->a 
                      + (s64_t)param->b * param->b;
+    s64_t threshold = half_w2 * a2_plus_b2;
 
+    /* k = 0 时 (x1, y1) 在直线上，恒不满足，故 lo = 0 一定为假 */
+    u32_t lo = 0;
+    u32_t hi = 1;
     s64_t temp;
+
+    /* 指数扩张，找到第一个满足条件的上界 hi */
     while (1) {
-        temp = (s64_t)param->a * x_step    + 
-               (s64_t)param->b * param->y1 + 
-               param->c;
-        temp *= temp;
-        if (temp >= half_w2 * a2_plus_b2) {
-            x_step ++;
+        temp = (s64_t)param->a * ((s64_t)param->x1 + hi)
+             + (s64_t)param->b * param->y1
+             + param->c;
+        if (temp * temp >= threshold)
             break;
-        }
-        x_step ++;
+        lo = hi;
+        hi <<= 1;
     }
 
-    x_half_span = x_step - param->x1;
-    return x_half_span;
+    /* 二分收敛到第一个满足条件的 k */
+    while (hi - lo > 1) {
+        u32_t mid = lo + ((hi - lo) >> 1);
+        temp = (s64_t)param->a * ((s64_t)param->x1 + mid)
+             + (s64_t)param->b * param->y1
+             + param->c;
+        if (temp * temp >= threshold)
+            hi = mid;
+        else
+            lo = mid;
+    }
+
+    return (ipgui_coord_t)(hi + 1);
 }
 
 __IPGUI_API__ void ipgui_gen_edge_wdf_mask_dsc(
