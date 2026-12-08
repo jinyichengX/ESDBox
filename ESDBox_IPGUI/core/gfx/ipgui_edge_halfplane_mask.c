@@ -134,7 +134,7 @@ __IPGUI_API__ void ipgui_gen_edge_halfplane_mask_dsc(
                 else if (distance > 64) return 0;\
                 else return (64 - distance) << 2;\
 
-/* get mask of point(x, dsc->y) */
+/* 单点mask生成 */
 __IPGUI_API__ u8_t ipgui_edge_halfplane_mask(
     ipgui_edge_halfplane_mask_dsc_t * dsc,
     ipgui_edge_coord_t      x)
@@ -161,6 +161,103 @@ __IPGUI_API__ u8_t ipgui_edge_halfplane_mask(
         d = delta_x;
     }
     correct_d_and_return_mask(d);
+}
+
+__IPGUI_STATIC__ u8_t ipgui_edge_row_mask_value(
+    ipgui_edge_param_t * p,
+    ipgui_edge_coord_t   delta_x)
+{
+    ipgui_edge_coord_t d;
+
+    if (p->flatten) {
+        d = ((s64_t)delta_x * p->delta_y + 32768) >> 16;
+    } else {
+        d = delta_x;
+    }
+    d = d * correction_frac[p->correction_frac_index] >> 8;
+
+    if (!d) return 255;
+    else if (d > 64) return 0;
+    else return (u8_t)((64 - d) << 2);
+}
+
+/* 按行生成mask */
+__IPGUI_API__ void ipgui_edge_halfplane_mask_line(
+    ipgui_edge_halfplane_mask_dsc_t * dsc,
+    ipgui_coord_t                     x0,
+    ipgui_coord_t                     len,
+    u8_t                            * mask)
+{
+    if ((!dsc) || (!mask) || (len <= 0))
+        return;
+
+    ipgui_edge_param_t * p     = dsc->p;
+    ipgui_coord_t        x_end = x0 + len - 1;
+    ipgui_coord_t        xs    = dsc->x_start;
+
+    if (dsc->dir == EDGE_HALFPLANE_DIR_LEFT) {
+        ipgui_coord_t const_len = 0;
+
+        if (xs > x0) {
+            const_len = xs - x0;
+            if (const_len > len) const_len = len;
+            ipgui_memset(mask, 255, const_len);
+        }
+
+        ipgui_coord_t n = len - const_len;
+        if (n <= 0) return;
+
+        u8_t * m = mask + const_len;
+        ipgui_coord_t x = x0 + const_len;
+        ipgui_edge_coord_t delta = ((x - xs) << 6) + dsc->frac_x;
+
+        while (n > 0) {
+            u8_t v = ipgui_edge_row_mask_value(p, delta);
+            * m ++ = v;
+            if (v == 0) {
+                /* 过渡区单调递减，后面全是0 */
+                ipgui_memset(m, 0, n - 1);
+                return;
+            }
+            delta += 64;
+            n --;
+        }
+    } else if (dsc->dir == EDGE_HALFPLANE_DIR_RIGHT) {
+        ipgui_coord_t const_start;
+        ipgui_coord_t grad_hi;
+
+        if (x0 > xs) {
+            /* 整行都在x_start右侧，恒为255 */
+            ipgui_memset(mask, 255, len);
+            return;
+        }
+
+        grad_hi = (xs < x_end) ? xs : x_end;
+
+        /* 右侧常量区[grad_hi + 1, x_end] */
+        const_start = (grad_hi + 1) - x0;
+        if (const_start < len) {
+            ipgui_memset(mask + const_start, 255, len - const_start);
+        }
+        if (const_start <= 0) return;
+
+        /* 过渡区[x0, grad_hi]：从右往左，delta递增，mask单调递减 */
+        ipgui_coord_t i = const_start - 1;
+        ipgui_edge_coord_t delta = ((xs - grad_hi) << 6) + dsc->frac_x;
+
+        while (i >= 0) {
+            u8_t v = ipgui_edge_row_mask_value(p, delta);
+            mask[i] = v;
+            if (v == 0) {
+                if (i > 0) {
+                    ipgui_memset(mask, 0, i);
+                }
+                return;
+            }
+            delta += 64;
+            i --;
+        }
+    }
 }
 
 #if 0

@@ -41,7 +41,7 @@ __IPGUI_STATIC__ void ipgui_sort3p_by_y(
     }
 }
 
-__IPGUI_STATIC__ void fill_mask_two_edges(
+__IPGUI_STATIC__ void fill_mask_two_edges_line(
     u8_t                  * mask, 
     ipgui_coord_t           sx, 
     ipgui_coord_t           len,
@@ -52,31 +52,19 @@ __IPGUI_STATIC__ void fill_mask_two_edges(
     lx = right->x_start + 1; /* the first point which mask is 255 */
     rx = left->x_start  - 1; /* the first point which mask is 255 */
 
-    /* 左侧抗锯齿区 */
+    /* 左侧抗锯齿区：范围 [sx, right->x_start]，全部由 right 边决定 */
     if (sx < lx) {
-        ipgui_coord_t mask_end_x = sx + len - 1;
-        ipgui_coord_t x = right->x_start;
         ipgui_coord_t left_mask_len = lx - sx;
-        x = IPGUI_MIN(x, mask_end_x);
         left_mask_len = IPGUI_MIN(left_mask_len, len);
-        ipgui_coord_t mask_idx = x - sx;
-        while(x >= sx) {
-            mask[mask_idx] = ipgui_edge_halfplane_mask(right, x);
-            if(!mask[mask_idx])
-                break;
-            x --;
-            mask_idx --;
-        }
-        if (x >= sx)
-            ipgui_memset(mask, 0, x - sx);
+        ipgui_edge_halfplane_mask_line(right, sx, left_mask_len, mask);
 
         len  -= left_mask_len;
-        if(!len) return;
+        if (!len) return;
         mask += left_mask_len;
         sx   += left_mask_len;
     }
 
-    /* 中间 */
+    /* 中间 255 区 */
     if (rx >= lx) {
         if (sx <= rx) {
             ipgui_coord_t mid_mask_len = rx - sx + 1;
@@ -84,26 +72,14 @@ __IPGUI_STATIC__ void fill_mask_two_edges(
             ipgui_memset(mask, 255, mid_mask_len);
 
             len  -= mid_mask_len;
-            if(!len) return;
+            if (!len) return;
             mask += mid_mask_len;
             sx   += mid_mask_len;
         }
     }
 
-    /* 右侧抗锯齿区 */
-    ipgui_coord_t mask_idx = 0;
-    while (mask_idx < len) {
-        u8_t m = ipgui_edge_halfplane_mask(left, sx + mask_idx);
-        mask[mask_idx] = m;
-        
-        if (m == 0) {
-            if (mask_idx < len - 1) {
-                ipgui_memset(mask + mask_idx + 1, 0, len - mask_idx - 1);
-            }
-            break;
-        }
-        mask_idx ++;
-    }
+    /* 右侧抗锯齿区：由 left 边生成剩余部分 */
+    ipgui_edge_halfplane_mask_line(left, sx, len, mask);
 }
 
 __IPGUI_API__ void ipgui_draw_triangle(
@@ -200,7 +176,7 @@ __IPGUI_API__ void ipgui_draw_triangle(
                 ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
 
                 u8_t * mask_buf = mask + w * (y - mask_aabb.start.y);
-                fill_mask_two_edges(mask_buf, mask_aabb.start.x, w, e_right, e_left);
+                fill_mask_two_edges_line(mask_buf, mask_aabb.start.x, w, e_right, e_left);
             }
             ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
             tri_h -= current_h;
@@ -243,7 +219,7 @@ _ras_top_tri:
                 ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
 
                 u8_t * mask_buf = mask + w * (y - mask_aabb.start.y);
-                fill_mask_two_edges(mask_buf, mask_aabb.start.x, w, e_right, e_left);
+                fill_mask_two_edges_line(mask_buf, mask_aabb.start.x, w, e_right, e_left);
             }
             ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
             tri_h -= current_h;

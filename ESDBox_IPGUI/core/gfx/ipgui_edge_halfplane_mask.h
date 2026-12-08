@@ -58,6 +58,12 @@ extern __IPGUI_API__ u8_t ipgui_edge_halfplane_mask(
     ipgui_edge_halfplane_mask_dsc_t * dsc, 
     ipgui_edge_coord_t                x);
 
+extern __IPGUI_API__ void ipgui_edge_halfplane_mask_line(
+    ipgui_edge_halfplane_mask_dsc_t * dsc,
+    ipgui_coord_t                     x0,
+    ipgui_coord_t                     len,
+    u8_t                            * mask);
+
 extern __IPGUI_API__ ipgui_edge_coord_t align_down_64(ipgui_edge_coord_t c);
 extern __IPGUI_API__ ipgui_edge_coord_t align_up_64  (ipgui_edge_coord_t c);
 
