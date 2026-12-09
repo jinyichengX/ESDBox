@@ -19,6 +19,12 @@
 #include "draw/sw/lv_draw_sw.h"
 #include "core/lv_refr.h"
 
+#if defined(USE_OLD_LINE)
+#define IPGUI_DRAW_LINE ipgui_draw_line_generic
+#else
+#define IPGUI_DRAW_LINE ipgui_draw_line
+#endif
+
 #define W 800
 #define H 480
 
@@ -116,7 +122,7 @@ static void gfx_line(int x1,int y1,int x2,int y2,int w,int cap,int opa)
     st.width=w; st.cap=(ipgui_line_cap_t)cap;
     st.paint.type=IPGUI_PAINT_COLOR; st.paint.src.color=g_color;
     st.opacity=(u8_t)opa; st.blend_mode=IPGUI_BLEND_NORMAL;
-    ipgui_draw_line(&g_surf,(ipgui_aabb_t*)0,&line,&st);
+    IPGUI_DRAW_LINE(&g_surf,(ipgui_aabb_t*)0,&line,&st);
 }
 
 static void gfx_poly(const shape_t * s,int opa)
@@ -284,7 +290,7 @@ int main(void)
         { "poly_hexagon", SH_POLY, .npts=6, .pts={400,60,570,150,570,330,400,420,230,330,230,150} },
     };
     const int n=(int)(sizeof(shapes)/sizeof(shapes[0]));
-    static const int opas[1]={255};
+    static const int opas[2]={255,100};
     int i,o;
     lv_disp_t * disp;
 
@@ -319,7 +325,7 @@ int main(void)
     memcpy(g_lv,g_bg,sizeof(g_lv));
 
     printf("case,opa,gfx_us,lv_us,ratio\n");
-    for(o=0;o<1;o++){
+    for(o=0;o<2;o++){
         int opa=opas[o];
         for(i=0;i<n;i++){
             double g=bench(&shapes[i],opa,1,500);

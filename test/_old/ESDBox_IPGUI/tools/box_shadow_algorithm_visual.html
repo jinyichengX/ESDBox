@@ -1,0 +1,2292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>盒阴影算法 · 逐步拆解可视化</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root {
+  --bg:#0d1117; --surface:#161b22; --border:#30363d;
+  --text:#c9d1d9; --dim:#8b949e; --accent:#58a6ff; --red:#f85149;
+  --green:#3fb950; --yellow:#d2991d;
+}
+html,body{height:100%;font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);overflow-x:hidden}
+body{padding:24px;max-width:1200px;margin:0 auto}
+
+h1{font-size:22px;margin-bottom:4px;color:var(--accent)}
+h2{font-size:16px;margin:32px 0 12px;padding-bottom:6px;border-bottom:1px solid var(--border);color:var(--text)}
+p.desc{font-size:13px;color:var(--dim);margin-bottom:16px;line-height:1.6}
+
+.step-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin-bottom:24px}
+.step-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;text-align:center}
+.step-card h3{font-size:14px;margin-bottom:8px;color:var(--accent)}
+.step-card canvas{display:block;margin:0 auto;border:1px solid var(--border);border-radius:4px;image-rendering:pixelated}
+.step-card .label{font-size:11px;color:var(--dim);margin-top:6px}
+
+.controls-row{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:12px 0;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.controls-row label{font-size:12px;color:var(--dim);white-space:nowrap}
+.controls-row input[type="range"]{width:120px;accent-color:var(--accent)}
+.controls-row .val{font-size:12px;color:var(--accent);font-weight:600;min-width:24px;text-align:center}
+.controls-row .sep{width:1px;height:24px;background:var(--border);margin:0 4px}
+
+.explain-box{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px;margin:12px 0;font-size:13px;line-height:1.8}
+.explain-box .step-num{display:inline-block;width:22px;height:22px;background:var(--accent);color:#fff;border-radius:50%;text-align:center;line-height:22px;font-size:12px;font-weight:700;margin-right:6px}
+.explain-box .arrow{color:var(--yellow);margin:0 4px}
+.explain-box code{background:rgba(88,166,255,0.1);color:var(--accent);padding:1px 5px;border-radius:3px;font-size:12px}
+
+.big-canvas-wrap{text-align:center;margin:16px 0}
+
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:8px 0;font-size:11px}
+.legend span{display:flex;align-items:center;gap:4px}
+.legend .swatch{width:12px;height:12px;border-radius:2px;display:inline-block}
+
+.formula-box{background:var(--surface);border:1px solid var(--accent);border-radius:8px;padding:14px 18px;margin-bottom:16px}
+.formula-box .formula-title{font-size:13px;font-weight:700;color:var(--accent);margin-bottom:10px}
+.formula-box .formula-content{display:flex;flex-direction:column;gap:8px}
+.formula-box .formula-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;line-height:1.6}
+.formula-box .formula-label{color:var(--green);font-weight:600;white-space:nowrap;min-width:100px}
+.formula-box code{background:rgba(88,166,255,0.08);color:var(--accent);padding:2px 6px;border-radius:3px;font-size:12px;white-space:nowrap}
+.formula-box .formula-arrow{color:var(--dim);font-size:11px;white-space:nowrap}
+.formula-box .formula-note{color:var(--dim);font-size:11px;margin-left:4px}
+</style>
+</head>
+<body>
+
+<h1>盒阴影算法 · 交互式逐步拆解</h1>
+<p class="desc">
+  从零开始理解 CSS <code style="color:var(--yellow)">box-shadow</code> 的底层渲染原理。
+  不需要任何数学基础，每一步都有可视化。
+</p>
+
+<!-- ====== 第0课：像素模糊是什么 ====== -->
+<h2>第 0 课：模糊到底是什么</h2>
+
+<div class="formula-box" id="f0">
+  <div class="formula-title">核心概念（看完这个再去看图，每一步都能对上）</div>
+  <div class="formula-content">
+
+    <div class="formula-line">
+      <span class="formula-label">直觉：</span>
+      模糊 = 把每个像素的值"匀"给邻居。离得近的邻居分得多，离得远的分得少。
+      怎么决定分多少？用一条钟形曲线——中间高、两边低。这条曲线就是<strong>高斯核</strong>。
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">高斯函数：</span>
+      <code>G(x) = exp(−x² / 2σ²)</code>
+      <span class="formula-note">x = 邻居离中心多远（像素），σ = 控制"胖瘦"的参数</span>
+    </div>
+
+    <div class="formula-line" style="margin-top:4px">
+      <span class="formula-label">σ 是什么：</span>
+      σ 越大，曲线越"胖"，模糊范围越大。CSS 规范中 <code>σ ≈ blur_px / 2</code>。
+      比如 blur = 10，σ = 5。那核半径取 ±3σ = ±15 像素，高斯曲线在这个范围外的高度不到峰值的 1%，截断不影响精度。
+    </div>
+
+    <div class="formula-line" style="margin-top:4px">
+      <span class="formula-label">exp() 是什么：</span>
+      <code>exp(某个数)</code> 就是 e 的多少次方。e ≈ 2.718，一个数学常数。
+      比如 <code>exp(0) = 1</code>，<code>exp(−1) ≈ 0.37</code>，<code>exp(−10) ≈ 0.000045</code>。
+      你可以把它理解为"把一个数套进一条下降曲线"的工具，不用深究。
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">核权重（归一化）：</span>
+      <code>kernel[k] = G(k) / ΣG(k)</code>
+    </div>
+
+    <div class="formula-line" style="margin-top:4px">
+      <span class="formula-label">为什么要归一化：</span>
+      拿 G(−2)、G(−1)、G(0)、G(1)、G(2) 这五个数，加起来等于某个总和（比如 3.2）。
+      如果直接用它们当权重，模糊完整个画面会变亮或变暗。所以把每个数都除以 3.2，让五个数加起来恰好等于 1。
+      <strong>归一化 = 让所有权重之和 = 1</strong>，保证模糊不会改变画面整体的亮度。
+      下面的核可视化里写着"Σ = 1.00"，就是这个意思。
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">离散卷积（模糊的具体操作）：</span>
+      <code>result[i] = Σ<sub>k=−r</sub><sup>+r</sup> input[i+k] × kernel[k]</code>
+    </div>
+
+    <div class="formula-line" style="margin-top:4px">
+      <span class="formula-label">翻译成人话：</span>
+      我要算模糊后第 i 个像素的值。我把一个窗口（半径 r）扣在位置 i 上，
+      窗口里每个像素的值 × 它对应的核权重，全部加起来。
+      如果窗口里全是 1，加权和 = 1（因为核权重之和 = 1）。如果窗口里有些 0 有些 1，加权和就在 0 到 1 之间。
+      <strong>这就是模糊的全部操作。</strong>步骤③的可视化展示的就是这个累加过程。
+    </div>
+
+  </div>
+</div>
+
+<div class="controls-row">
+  <label>σ（西格玛）</label>
+  <input type="range" id="blur0" min="0.5" max="8" value="2" step="0.1">
+  <span class="val" id="blur0Val">2.0</span>
+  <span class="sep"></span>
+  <label>模糊类型</label>
+  <select id="blurType0" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:4px 8px;font-size:12px">
+    <option value="gauss">高斯模糊（近重远轻）</option>
+    <option value="box">盒式模糊（邻居平等）</option>
+  </select>
+  <span class="sep"></span>
+  <label>观测位置 i =</label>
+  <input type="range" id="probe0" min="0" max="279" value="130" step="1">
+  <span class="val" id="probe0Val">130</span>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>① 原始信号 input[i] &nbsp;<span style="font-weight:400;color:var(--dim);font-size:11px">i = 0..279</span></h3>
+    <canvas id="c0a" width="280" height="80"></canvas>
+    <div class="label">白色 = input[i] = 1（阴影内部满），黑色 = 0（阴影外透明）<br>红色虚线 = 盒子边界（内部开始/结束的位置）</div>
+  </div>
+  <div class="step-card">
+    <h3>② 核权重 kernel[k] &nbsp;<span style="font-weight:400;color:var(--dim);font-size:11px">k = −r..+r</span></h3>
+    <canvas id="c0b" width="280" height="150"></canvas>
+    <div class="label">柱高 ∝ 权重，数字 = 归一化后的精确值，k=0 是中心<br>所有数字加起来 = 1.00（保证能量守恒）</div>
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card" style="grid-column:1/-1;">
+    <h3>③ 对位置 <span id="probeIdxLabel" style="color:var(--accent)">i=130</span> 执行卷积（逐个邻居加权累加）</h3>
+    <canvas id="c0probe" width="740" height="120"></canvas>
+    <div class="label">
+      核窗口对准位置 <span id="probeIdxLabel2" style="color:var(--accent)">i=130</span>
+      — 灰色条选中的 input ← → 绿色柱对应的 kernel
+      — <span style="color:var(--yellow)">每一项 = input[i+k] × kernel[k]</span>，全部加起来 = 该位置的模糊后值
+    </div>
+    <div id="probeCalc" style="margin-top:8px;font-size:11px;color:var(--yellow);font-family:monospace;text-align:left;padding:6px 10px;background:rgba(0,0,0,0.25);border-radius:4px;word-break:break-all;line-height:1.7;max-height:140px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>④ 最终模糊结果 result[i]</h3>
+    <canvas id="c0c" width="280" height="80"></canvas>
+    <div class="label">每个 result[i] 都按步骤③算一遍 → 硬边界变成柔软渐变</div>
+  </div>
+  <div class="step-card" id="probeResultCard">
+    <h3>⑤ 位置 <span id="probeIdxLabel3" style="color:var(--accent)">i=130</span> 的最终值</h3>
+    <div id="probeResult" style="font-size:32px;font-weight:700;color:var(--accent);margin-top:24px">—</div>
+    <div class="label">这个值 = 该像素的 alpha（0=全透明，1=全阴影）<br>可直接写入 <code>surf[i].alpha</code></div>
+  </div>
+</div>
+
+<div class="explain-box">
+  <span class="step-num">1</span> 生成高斯核 <code>kernel[]</code>（查表/运行时算）<br>
+  <span class="step-num">2</span> 对每个输出像素 <code>i</code>，循环 <code>k = -r..+r</code> 做加权累加<br>
+  <span class="step-num">3</span> 结果写入像素 alpha 通道 —— 这就是模糊的核心<br>
+  <div style="margin-top:6px;font-size:11px;color:var(--dim)">
+    对应 C 代码：<code>for (k = 0; k &lt; kernel_len; k++) sum += input[i + k - r] * kernel[k]; output[i] = sum;</code>
+  </div>
+</div>
+
+<!-- ====== 第1课：1D拆解 → 2D ====== -->
+<h2>第 1 课：二维阴影 = 水平模糊 × 垂直模糊</h2>
+<p class="desc">
+  关键洞察——<strong>矩形是特殊的</strong>：一个矩形可以写成"水平方向的条"×"垂直方向的条"。
+  好比一个方格纸，某格子在不在矩形里，等于"它的列在不在宽度范围内"且"它的行在不在高度范围内"，
+  两个判断互相独立。这意味着你不需要对整张图做二维循环，只需算两个一维结果再相乘。
+</p>
+
+<div class="controls-row">
+  <label>模糊半径</label>
+  <input type="range" id="blur1" min="1" max="200" value="6" step="1">
+  <span class="val" id="blur1Val">6</span>
+  <span class="sep"></span>
+  <label>盒子宽度</label>
+  <input type="range" id="boxW1" min="20" max="120" value="60" step="2">
+  <span class="val" id="boxW1Val">60</span>
+  <span class="sep"></span>
+  <label>盒子高度</label>
+  <input type="range" id="boxH1" min="20" max="120" value="60" step="2">
+  <span class="val" id="boxH1Val">60</span>
+  <span class="sep"></span>
+  <label>背景色</label>
+  <input type="color" id="bgColor1" value="#ffffff" style="width:28px;height:22px;border:none;cursor:pointer;vertical-align:middle">
+  <span class="sep"></span>
+  <label>阴影色</label>
+  <input type="color" id="shadowColor1" value="#000000" style="width:28px;height:22px;border:none;cursor:pointer;vertical-align:middle">
+  <span class="sep"></span>
+  <label>不透明度</label>
+  <input type="range" id="opacity1" min="5" max="100" value="80" step="1">
+  <span class="val" id="opacity1Val">80%</span>
+</div>
+<div class="step-grid">
+  <div class="step-card">
+    <h3>① 盒子（无模糊）</h3>
+    <canvas id="c1a" width="180" height="180"></canvas>
+  </div>
+  <div class="step-card">
+    <h3>② 水平方向模糊剖面</h3>
+    <canvas id="c1b" width="180" height="180"></canvas>
+    <div class="label">每列 x 的值 = <code>rowBlur[x]</code>（和 y 无关）<br>全图同一列的像素值都相等</div>
+  </div>
+  <div class="step-card">
+    <h3>③ 垂直方向模糊剖面</h3>
+    <canvas id="c1c" width="180" height="180"></canvas>
+    <div class="label">每行 y 的值 = <code>colBlur[y]</code>（和 x 无关）<br>全图同一行的像素值都相等</div>
+  </div>
+  <div class="step-card" id="step1dCard">
+    <h3>④ ② 的每列 × ③ 的每行 = 最终阴影</h3>
+    <canvas id="c1d" width="180" height="180" style="cursor:crosshair"></canvas>
+    <div class="label">鼠标悬停查看：<code>rowBlur[x] × colBlur[y] = 该点模糊值</code></div>
+    <div id="probe1dInfo" style="margin-top:4px;font-size:11px;color:var(--dim);font-family:monospace;min-height:16px"></div>
+  </div>
+</div>
+
+<div class="explain-box" style="margin-bottom:16px">
+  <strong style="color:var(--accent)">为什么 ② × ③ = ④？逐像素验证</strong><br>
+  步骤②画的是纯水平模糊剖面：整列 x 的值都是 <code>rowBlur[x]</code>（竖直条纹）。<br>
+  步骤③画的是纯垂直模糊剖面：整行 y 的值都是 <code>colBlur[y]</code>（水平条纹）。<br>
+  两者逐像素相乘：<code>(x,y) 处 = rowBlur[x] × colBlur[y]</code>，恰好就是完整的二维高斯模糊结果。<br>
+  <span style="font-size:11px;color:var(--dim)">数学依据：矩形盒子 <code>rect(x,y)=X(x)·Y(y)</code> 和高斯核 <code>G(x,y)=G(x)·G(y)</code> 都是可分离的，<br>二维卷积 = [∫X·G dx] × [∫Y·G dy] = rowBlur[x] × colBlur[y]。</span>
+</div>
+
+<!-- ====== 通用方法：标准两遍分离卷积 ====== -->
+<h2>通用方法：标准两遍分离卷积（对所有形状都正确）</h2>
+<p class="desc">
+  第 1 课的 <code>rowBlur × colBlur</code> 是纯矩形的特例加速，不具备通用性。
+  真正的通用做法是——先横向模糊一遍，再对中间结果纵向模糊一遍。
+  这个方法对<strong>任何形状</strong>（矩形、圆角、椭圆、不规则图形）都正确。
+  下面用矩形验证：结果和第 1 课完全一致。
+</p>
+
+<div class="controls-row">
+  <label>模糊半径</label>
+  <input type="range" id="blur1b" min="1" max="200" value="6" step="1">
+  <span class="val" id="blur1bVal">6</span>
+  <span class="sep"></span>
+  <label>盒子宽度</label>
+  <input type="range" id="boxW1b" min="20" max="120" value="60" step="2">
+  <span class="val" id="boxW1bVal">60</span>
+  <span class="sep"></span>
+  <label>盒子高度</label>
+  <input type="range" id="boxH1b" min="20" max="120" value="60" step="2">
+  <span class="val" id="boxH1bVal">60</span>
+  <span class="sep"></span>
+  <label>背景色</label>
+  <input type="color" id="bgColor1b" value="#ffffff" style="width:28px;height:22px;border:none;cursor:pointer;vertical-align:middle">
+  <span class="sep"></span>
+  <label>阴影色</label>
+  <input type="color" id="shadowColor1b" value="#000000" style="width:28px;height:22px;border:none;cursor:pointer;vertical-align:middle">
+  <span class="sep"></span>
+  <label>不透明度</label>
+  <input type="range" id="opacity1b" min="5" max="100" value="80" step="1">
+  <span class="val" id="opacity1bVal">80%</span>
+</div>
+
+<div class="formula-box">
+  <div class="formula-title">操作步骤（所有图像处理库的标准做法）</div>
+  <div class="formula-content">
+    <div class="formula-line">
+      <span class="formula-label">步骤 ①：</span>
+      光栅化矩形 mask（0 = 盒子外，1 = 盒子内）
+    </div>
+    <div class="formula-line" style="margin-top:4px">
+      <span class="formula-label">步骤 ②：</span>
+      对每一行独立做 1D 高斯卷积 → 横向已模糊，纵向仍是硬边界
+    </div>
+    <div class="formula-line" style="margin-top:4px">
+      <span class="formula-label">步骤 ③：</span>
+      对中间结果的每一列独立做 1D 高斯卷积 → 最终阴影
+    </div>
+    <div class="formula-line" style="margin-top:8px;color:var(--yellow)">
+      <strong>为什么正确？</strong> 高斯核 G(x,y)=G(x)·G(y)，做二维卷积等价于先对 x 方向做、再对 y 方向做。
+      这是一个数学恒等式，和高斯核本身有关，跟输入是什么形状无关。
+    </div>
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>① 矩形 mask（0 = 透明，1 = 不透明）</h3>
+    <canvas id="c1b_a" width="200" height="200"></canvas>
+    <div class="label">硬边界二值图：盒子内部 = 1，外部 = 0</div>
+  </div>
+  <div class="step-card">
+    <h3>② 水平方向 1D 高斯模糊</h3>
+    <canvas id="c1b_b" width="200" height="200"></canvas>
+    <div class="label">每一行独立做一维卷积。左右边界已经变软，上下仍是硬边界。</div>
+  </div>
+  <div class="step-card">
+    <h3>③ 垂直方向 1D 高斯模糊 = 最终阴影</h3>
+    <canvas id="c1b_c" width="200" height="200" style="cursor:crosshair"></canvas>
+    <div class="label">在 ② 的结果上，每一列独立做一维卷积。鼠标悬停查看像素值。</div>
+  </div>
+</div>
+
+<div id="probe1bInfo" style="margin:0 auto;max-width:640px;padding:8px 14px;background:var(--surface);border-radius:8px;font:11px monospace;color:var(--dim);min-height:18px;line-height:1.6"></div>
+
+<div class="explain-box" style="margin-bottom:16px">
+  <strong style="color:var(--green)">和第 1 课的区别与联系</strong><br>
+  第 1 课的 <code>rowBlur[x] × colBlur[y]</code> = 纯矩形下的等价写法（因为矩形 mask = X(x)·Y(y)，可分）。
+  本节的 <code>conv1D_horiz → conv1D_vert</code> = 对任意形状都正确的标准写法。<br>
+  <span style="font-size:11px;color:var(--dim)">
+    第 1 课的乘法可以作为一个理解用的推导，第 1 课的特殊乘法只在纯矩形时等价。
+  </span>
+</div>
+
+<!-- ====== 第2课：完整阴影渲染管线 ====== -->
+<h2>第 2 课：阴影渲染完整管线（5 步）</h2>
+<p class="desc">
+  真正的 box-shadow 算法按以下顺序执行。其中 <strong>Spread（扩散）</strong>就是让阴影比盒子大一圈或小一圈：
+  正数 = 阴影向外扩张，负数 = 阴影向内收缩。拖动参数观察每一步的变化。
+</p>
+
+<div class="controls-row" style="flex-wrap:wrap;">
+  <label>扩散 Spread</label>
+  <input type="range" id="spread" min="-10" max="20" value="0" step="1">
+  <span class="val" id="spreadVal">0</span>
+  <span class="sep"></span>
+  <label>模糊 Blur</label>
+  <input type="range" id="blur2" min="0" max="24" value="6" step="1">
+  <span class="val" id="blur2Val">6</span>
+  <span class="sep"></span>
+  <label>偏移X</label>
+  <input type="range" id="offX" min="-30" max="30" value="6" step="1">
+  <span class="val" id="offXVal">6</span>
+  <span class="sep"></span>
+  <label>偏移Y</label>
+  <input type="range" id="offY" min="-30" max="30" value="6" step="1">
+  <span class="val" id="offYVal">6</span>
+  <span class="sep"></span>
+  <label>圆角</label>
+  <input type="range" id="radius2" min="0" max="40" value="12" step="1">
+  <span class="val" id="radius2Val">12</span>
+</div>
+
+<div class="big-canvas-wrap">
+  <canvas id="c2big" width="1100" height="130"></canvas>
+</div>
+<div class="legend">
+  <span><span class="swatch" style="background:#333"></span> 阴影</span>
+  <span><span class="swatch" style="background:#fff"></span> 盒子</span>
+  <span><span class="swatch" style="background:var(--yellow)"></span> 边界框</span>
+</div>
+
+<!-- ====== 第3课：圆角矩形阴影 ====== -->
+<h2>第 3 课：圆角矩形阴影 — 方案一：SDF + CDF</h2>
+<p class="desc">
+  对每个像素算距离 → 查 CDF 表得透明度。O(1) 每像素，不需要中间缓冲。
+</p>
+
+<div class="formula-box" id="f3">
+  <div class="formula-title">第一步：先理解 CDF 这个词</div>
+  <div class="formula-content">
+
+    <div class="formula-line">
+      <span class="formula-label">全称：</span>
+      CDF = <strong>Cumulative Distribution Function</strong>（累积分布函数）。
+      拆开来看：Cumulative = 累积，Distribution = 分布，Function = 函数。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">"累积"是啥意思：</span>
+      假设你有一排数字：3, 5, 2, 7。它们的"累积和"就是：3, 3+5=8, 8+2=10, 10+7=17。
+      "累积" = 边走路边把前面经过的数字全部加起来。走到哪，累积到哪。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">"分布"是啥意思：</span>
+      高斯模糊的钟形曲线描述了能量的"分布"——中间最多，两边逐渐减少。
+      如果把钟形曲线下的总面积看作 1（100% 的能量），每个位置的高度就是"这个位置分到了多少能量"。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">合起来：</span>
+      CDF(d) 就是：从最左边（−∞）出发，沿着钟形曲线一路走到位置 d，沿途把所有高度累加起来。
+      因为总面积是 1，CDF(d) 就是一个 0 到 1 之间的数——走到 d 时已经"收集"了总能量的百分之多少。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">举个例子：</span>
+      钟形曲线的正中间（d=0）是最高的。从最左边走到 d=0，大概累积了 50% 的能量，所以 CDF(0) ≈ 0.5。
+      再往前走 3σ（走到 d=3σ），钟形曲线已经几乎降到 0 了，累积了差不多全部能量，所以 CDF(3σ) ≈ 1.0。
+    </div>
+
+  </div>
+</div>
+
+<div class="formula-box" id="f3b" style="margin-top:12px">
+  <div class="formula-title">第二步：CDF 和模糊有什么关系</div>
+  <div class="formula-content">
+
+    <div class="formula-line">
+      <span class="formula-label">回到 Lesson 0 的台阶：</span>
+      有一个从 1 跳变到 0 的台阶。对它做高斯模糊。
+      模糊后，台阶不再是硬的——在跳变位置附近，值从 1 平滑过渡到 0。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">关键发现：</span>
+      模糊后的台阶，在距离跳变点 d 像素处的值，恰好等于 <code>1 − CDF(d)</code>。
+      这是数学推导出来的，不是巧合。推导过程：设台阶 f(x)=1(x&lt;0), 0(x≥0)，高斯核 g(x)，卷积：
+      <code>result(d) = ∫f(x)·g(d−x)dx = ∫<sub>−∞</sub><sup>0</sup> g(d−x)dx = ∫<sub>d</sub><sup>∞</sup> g(u)du = 1 − CDF(d)</code>。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">这意味着什么：</span>
+      对一个台阶边缘做模糊，结果只取决于两个数——你离边缘多远（d）、模糊多大（σ）。
+      既然结果只取决于 d，何必每次都跑完整卷积？
+      <strong>提前算好 CDF 表存起来</strong>，以后遇到台阶边缘，直接查表：CDF[d] → 透明度。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">erf 是干嘛的：</span>
+      CDF 没有简单的算术公式（不像"y=2x+1"那种），只能用 erf（误差函数，Error Function）的近似公式来算。
+      erf 只是一个计算工具的名字，不用管它什么意思——它存在的唯一目的就是算出 CDF 的数值。
+      实际代码里把 CDF 预存成数组 <code>cdf_lut[256]</code> 之后，连 erf 的计算都不需要了，直接查数组下标就行。
+    </div>
+
+  </div>
+</div>
+
+<div class="formula-box" id="f3c" style="margin-top:12px">
+  <div class="formula-title">第三步：圆角矩形 SDF — 一个公式搞定全部</div>
+  <div class="formula-content">
+
+    <div class="formula-line">
+      <span class="formula-label">SDF（Signed Distance Field，带符号距离场）：</span>
+      对画面里每个像素，算出它到圆角矩形边界的最近距离。
+      边界内 = 负数，边界外 = 正数，边界上 = 0。
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">准备：</span>
+      盒子中心 (cx, cy)，半宽 hw，半高 hh，圆角半径 r。
+      对像素 (x, y)，先取绝对值变成第一象限（四个象限对称）：
+    </div>
+    <div class="formula-line" style="padding-left:16px; font-family:monospace; color:var(--accent)">
+      px = |x − cx|<br>
+      py = |y − cy|<br>
+      qx = px − (hw − r)&nbsp;&nbsp;&nbsp;&nbsp;← 到"内缩矩形"右边的距离<br>
+      qy = py − (hh − r)&nbsp;&nbsp;&nbsp;&nbsp;← 到"内缩矩形"上边的距离
+    </div>
+    <div class="formula-line" style="margin-top:6px">
+      （内缩矩形 = 原矩形四边各内缩 r 像素。圆角的圆心就在这个内缩矩形的四个角上。）
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">最终公式（一行）：</span>
+    </div>
+    <div class="formula-line" style="padding-left:16px; font-family:monospace; color:var(--green); font-size:13px">
+      SDF = min(max(qx, qy), 0) + sqrt(max(qx,0)² + max(qy,0)²) − r
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">这一行怎么同时处理所有区域：</span>
+    </div>
+    <div class="formula-line" style="padding-left:16px">
+      <strong>① 内部</strong>（qx&lt;0, qy&lt;0）：max(qx,0)=0, max(qy,0)=0，所以 sqrt 部分 = 0；
+      min(max(qx,qy),0) = max(qx,qy)（负数）。
+      SDF = max(qx,qy) − r = 负数 − r = 更负 = "在内部多深"。<br>
+      <strong>② 直边外侧</strong>（比如 qx&gt;0, qy&lt;0）：max(qy,0)=0，sqrt = qx；
+      min 部分 = 0。SDF = qx − r = 到直边的距离。<br>
+      <strong>③ 角落外侧</strong>（qx&gt;0, qy&gt;0）：sqrt(qx²+qy²) = 到圆心的距离；
+      min 部分 = 0。SDF = 到圆心距离 − r = 到圆弧的距离。
+    </div>
+
+    <div class="formula-line" style="margin-top:8px">
+      <span class="formula-label">关键：不是"先画矩形再贴圆角"。</span>
+      整个距离场是<strong>一个连续函数</strong>。在边界上，无论直边还是角落，SDF 都 = 0。
+      从直边走向角落，距离值平滑过渡，没有跳跃。这就是为什么阴影看起来是自然融合的。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">然后查 CDF 表：</span>
+      SDF ≤ −blur → 全阴影 | SDF ≥ +blur → 全透明 | −blur ≤ SDF ≤ +blur → 查 CDF 表。
+      CDF 表只依赖 blur，和盒子形状无关。
+    </div>
+
+  </div>
+</div>
+
+<div class="controls-row">
+  <label>圆角半径</label>
+  <input type="range" id="cr" min="4" max="36" value="16" step="1">
+  <span class="val" id="crVal">16</span>
+  <span class="sep"></span>
+  <label>模糊 Blur</label>
+  <input type="range" id="cb" min="0" max="24" value="8" step="1">
+  <span class="val" id="cbVal">8</span>
+  <span class="sep"></span>
+  <label>盒宽</label>
+  <input type="range" id="cboxW" min="60" max="220" value="120" step="2">
+  <span class="val" id="cboxWVal">120</span>
+  <span class="sep"></span>
+  <label>盒高</label>
+  <input type="range" id="cboxH" min="40" max="160" value="80" step="2">
+  <span class="val" id="cboxHVal">80</span>
+</div>
+
+<!-- 1D 对比：台阶边缘的曲线 = CDF -->
+<div class="step-grid" style="grid-template-columns:1fr 1fr;">
+  <div class="step-card">
+    <h3>台阶边缘的模糊结果（同 Lesson 0）</h3>
+    <canvas id="c3v1" width="360" height="70"></canvas>
+    <div class="label">灰色台阶 → 蓝色卷积结果（就是 CDF 曲线的形状）</div>
+  </div>
+  <div class="step-card">
+    <h3>CDF 曲线：把上面的蓝色曲线存成对照表</h3>
+    <canvas id="c3c_cdf" width="360" height="70"></canvas>
+    <div class="label">横轴 = 距离 d，纵轴 = 透明度。<br>在 d 处查表 → 得到透明度。和左边蓝色曲线完全一样。</div>
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>① 完整圆角矩形：硬边界</h3>
+    <canvas id="c3a" width="260" height="200"></canvas>
+    <div class="label">白色 = 阴影区域（值=1），黑色 = 透明（值=0）<br>红色虚线 = 边界</div>
+  </div>
+  <div class="step-card">
+    <h3>② 每像素到边界的距离 SDF</h3>
+    <canvas id="c3b" width="260" height="200"></canvas>
+    <div class="label">亮 = 阴影内部（距离为负）<br>暗 = 阴影外部（距离为正）<br>等距线：直边处是平行线，角落处是同心弧</div>
+  </div>
+  <div class="step-card">
+    <h3>③ 距离 → 查 CDF 表 → 最终阴影</h3>
+    <canvas id="c3c" width="260" height="200" style="cursor:crosshair"></canvas>
+    <div class="label">鼠标悬停查看逐像素计算过程</div>
+  </div>
+</div>
+
+<div class="probe-result" id="probe3Info" style="margin:8px auto;max-width:780px;padding:8px 14px;background:var(--surface);border-radius:8px;font:11px monospace;color:var(--dim);min-height:18px;line-height:1.6"></div>
+
+<div class="explain-box">
+  <span class="step-num">1</span> 对每个像素，用<strong>一行公式</strong>算出 SDF：<code>min(max(qx,qy),0) + sqrt(max(qx,0)²+max(qy,0)²) − r</code><br>
+  <span class="step-num">2</span> SDF 是一个连续函数 — 直边和角落自然融合，不存在"拼接"<br>
+  <span class="step-num">3</span> 拿 SDF 值去查 CDF 表 → 得到透明度 → 逐像素填入，阴影就出来了
+</div>
+
+<!-- ====== 方案二 ====== -->
+<h2>第 3 课：圆角矩形阴影 — 方案二：两遍分离卷积</h2>
+<p class="desc">
+  先光栅化出圆角矩形 mask，再对 mask 做水平→垂直两遍一维高斯卷积。
+  和第 1 课纯矩形的原理一样，只不过 mask 换成了圆角矩形。
+</p>
+
+<div class="formula-box">
+  <div class="formula-title">方案二的原理（和第 1 课核心机制完全一样）</div>
+  <div class="formula-content">
+
+    <div class="formula-line">
+      <span class="formula-label">第 1 课回顾：</span>
+      纯矩形的 mask = X(x)·Y(y)，所以 rowBlur × colBlur 直接出结果。
+      这是分离卷积的<strong>特例</strong>（因为输入图像本身就可分）。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">圆角矩形怎么办：</span>
+      圆角矩形的 mask 不能分解为 X(x)·Y(y)，所以<strong>不能</strong>直接 rowBlur×colBlur。
+      但高斯核本身是可分离的：G(x,y) = G(x)·G(y)。这意味着可以先对每行做 1D 高斯模糊，
+      再对中间结果的每列做 1D 高斯模糊——两遍下来等于一遍 2D 高斯模糊。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">操作步骤：</span><br>
+      ① 光栅化圆角矩形 → 0/1 mask（和方案一的 c3a 完全一样）<br>
+      ② 对 mask 的<strong>每一行</strong>独立做 1D 高斯卷积 → 中间结果（水平已模糊）<br>
+      ③ 对中间结果的<strong>每一列</strong>独立做 1D 高斯卷积 → 最终阴影
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">代价：</span>
+      需要一个和画布一样大的<strong>中间缓冲</strong>存放水平模糊后的结果。
+    </div>
+
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>① 圆角矩形 mask（0/1 硬边界）</h3>
+    <canvas id="c3m2a" width="260" height="200"></canvas>
+    <div class="label">和方案一的 c3a 完全一样</div>
+  </div>
+  <div class="step-card">
+    <h3>② 水平方向 1D 高斯模糊（第一遍）</h3>
+    <canvas id="c3m2b" width="260" height="200"></canvas>
+    <div class="label">每行独立做一维卷积。只在水平方向模糊，垂直方向仍保持硬边界。</div>
+  </div>
+  <div class="step-card">
+    <h3>③ 垂直方向 1D 高斯模糊（第二遍） = 最终阴影</h3>
+    <canvas id="c3m2c" width="260" height="200" style="cursor:crosshair"></canvas>
+    <div class="label">在第②步的结果上，对每列独立做一维卷积。鼠标悬停查看像素值。</div>
+  </div>
+</div>
+
+<div class="probe-result" id="probe3bInfo" style="margin:8px auto;max-width:780px;padding:8px 14px;background:var(--surface);border-radius:8px;font:11px monospace;color:var(--dim);min-height:18px;line-height:1.6"></div>
+
+<div class="explain-box">
+  <span class="step-num">1</span> 光栅化圆角矩形 mask（和方案一共享同一个 mask）<br>
+  <span class="step-num">2</span> 对每行做 <code>convolve1D(row, kernel)</code> → 中间缓冲<br>
+  <span class="step-num">3</span> 对每列做 <code>convolve1D(col, kernel)</code> → 最终阴影<br>
+  <div style="margin-top:8px;font-size:11px;color:var(--dim)">
+    每像素 O(r) 次乘法，但需要 W×H 的中间缓冲。对任意形状（圆角、椭圆、不规则）都适用。
+  </div>
+</div>
+
+<!-- ====== 对比总结 ====== -->
+<div class="formula-box" style="margin-top:16px;border-color:var(--yellow)">
+  <div class="formula-title" style="color:var(--yellow)">两种方案对比</div>
+  <div class="formula-content">
+
+    <div class="formula-line">
+      <span class="formula-label">方案一 SDF+CDF：</span>
+      每像素 O(1)，<strong>不需要中间缓冲</strong>。但对非圆角矩形形状（如椭圆、不规则形状）需要换 SDF 公式。
+    </div>
+
+    <div class="formula-line" style="margin-top:6px">
+      <span class="formula-label">方案二 两遍卷积：</span>
+      每像素 O(r)，<strong>需要 W×H 中间缓冲</strong>。但<strong style="color:var(--green)">对任意形状都适用</strong>
+      — 只要你能光栅化出 mask，就能用同样的两遍卷积流程，不需要针对每种形状推导 SDF 公式。
+    </div>
+
+    <div class="formula-line" style="margin-top:8px;font-size:13px">
+      <span class="formula-label" style="color:var(--green)">更普适的做法：</span>
+      <strong style="color:var(--green)">方案二（两遍分离卷积）</strong>。
+      理由：高斯核的可分离性是通用数学性质，不依赖输入形状。圆角矩形、椭圆、文字、
+      任意路径——只要先光栅化成 mask，后续流程完全一样。方案一需要为每种形状找一个 SDF 公式，不是所有形状都有简单的 SDF 公式。
+    </div>
+
+  </div>
+</div>
+
+<!-- ====== 毛玻璃演示 ====== -->
+<h2>毛玻璃（Frosted Glass）演示</h2>
+<p class="desc">
+  毛玻璃 = 对背景做高斯模糊 + 半透明叠加。和盒阴影完全一样的通用方法：两遍分离卷积。
+  <br>① 提取玻璃下方的背景像素 → ② 水平 1D 高斯卷积 → ③ 垂直 1D 高斯卷积 → ④ 叠加玻璃色 = 毛玻璃。
+</p>
+
+<div class="controls-row">
+  <label>模糊半径</label>
+  <input type="range" id="fgBlur" min="2" max="60" value="20" step="1">
+  <span class="val" id="fgBlurVal">20</span>
+  <span class="sep"></span>
+  <label>透明度</label>
+  <input type="range" id="fgOpacity" min="5" max="100" value="50" step="1">
+  <span class="val" id="fgOpacityVal">50%</span>
+  <span class="sep"></span>
+  <label>玻璃颜色</label>
+  <input type="color" id="fgColor" value="#ffffff" style="width:28px;height:22px;border:none;cursor:pointer;vertical-align:middle">
+  <span class="sep"></span>
+  <label>圆角</label>
+  <input type="range" id="fgRadius" min="0" max="40" value="16" step="1">
+  <span class="val" id="fgRadiusVal">16</span>
+</div>
+<div class="controls-row">
+  <label>面板宽</label>
+  <input type="range" id="fgWidth" min="60" max="340" value="180" step="5">
+  <span class="val" id="fgWidthVal">180</span>
+  <span class="sep"></span>
+  <label>面板高</label>
+  <input type="range" id="fgHeight" min="60" max="340" value="180" step="5">
+  <span class="val" id="fgHeightVal">180</span>
+</div>
+
+<div class="explain-box">
+  <span class="step-num">1</span> 提取覆盖区域 + 模糊所需边距的矩形像素块<br>
+  <span class="step-num">2</span> R、G、B 三通道各自走一遍 水平→垂直 两遍分离卷积<br>
+  <span class="step-num">3</span> 将模糊后的像素写回结果画布（仅面板内区域）<br>
+  <span class="step-num">4</span> 面板内叠加玻璃色调 → 毛玻璃效果<br>
+  <span style="font-size:11px;color:var(--dim)">
+    阴影模糊 mask → 得到透明度；毛玻璃模糊 RGB → 得到模糊内容。核心机制一样，操作对象不同。
+  </span>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>① 原始背景</h3>
+    <canvas id="fg_a" width="340" height="340"></canvas>
+    <div class="label">渐变底色 + 彩色圆形 + 文字 + 网格点</div>
+  </div>
+  <div class="step-card">
+    <h3>② 提取的像素块</h3>
+    <canvas id="fg_extract"></canvas>
+    <div class="label">面板覆盖区域 + 模糊所需边距的原始像素（R 通道显示）</div>
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card">
+    <h3>③ 水平 1D 高斯卷积</h3>
+    <canvas id="fg_horiz"></canvas>
+    <div class="label">每行独立做一维卷积。水平已模糊，垂直方向像素值不变。</div>
+  </div>
+  <div class="step-card">
+    <h3>④ 垂直 1D 高斯卷积</h3>
+    <canvas id="fg_vert"></canvas>
+    <div class="label">在 ③ 的基础上每列独立卷积。至此背景已完全模糊。</div>
+  </div>
+</div>
+
+<div class="step-grid">
+  <div class="step-card" style="grid-column:1/-1;">
+    <h3>⑤ 模糊背景 + 玻璃色叠加 = 毛玻璃</h3>
+    <canvas id="fg_b" width="340" height="340" style="cursor:grab"></canvas>
+    <div class="label">面板内 = 模糊背景 + 玻璃色，面板外 = 原始背景。鼠标拖拽移动面板。</div>
+  </div>
+</div>
+
+<script>
+/* ============ 通用工具 ============ */
+function gaussKernel1D(sigma) {
+  const r = Math.max(1, Math.ceil(sigma * 3));
+  const k = [];
+  for (let i = -r; i <= r; i++) k.push(Math.exp(-0.5 * i * i / (sigma * sigma)));
+  const sum = k.reduce((a,b)=>a+b,0);
+  return k.map(v => v / sum);
+}
+
+function boxKernel1D(r) {
+  const k = [];
+  for (let i = -r; i <= r; i++) k.push(1);
+  const sum = k.length;
+  return k.map(v => v / sum);
+}
+
+function convolve1D(arr, kernel) {
+  const half = Math.floor(kernel.length / 2);
+  const out = new Float32Array(arr.length);
+  for (let i = 0; i < arr.length; i++) {
+    let s = 0;
+    for (let j = 0; j < kernel.length; j++) {
+      const idx = i + j - half;
+      if (idx >= 0 && idx < arr.length) s += arr[idx] * kernel[j];
+    }
+    out[i] = s;
+  }
+  return out;
+}
+
+function drawBar(canvas, values, y0, h, colorFn) {
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  for (let x = 0; x < W; x++) {
+    const i = Math.floor(x / W * values.length);
+    const v = values[Math.min(i, values.length - 1)];
+    const c = colorFn ? colorFn(v) : `rgb(${Math.round(v*255)},${Math.round(v*255)},${Math.round(v*255)})`;
+    ctx.fillStyle = c;
+    ctx.fillRect(x, y0, 1, h);
+  }
+}
+
+/* ============ 第0课 ============ */
+function lesson0() {
+  const sigma = parseFloat(document.getElementById('blur0').value);
+  const type = document.getElementById('blurType0').value;
+  const probe = parseInt(document.getElementById('probe0').value);
+  document.getElementById('blur0Val').textContent = sigma.toFixed(1);
+  document.getElementById('probe0Val').textContent = probe;
+
+  // 更新观测标签
+  ['probeIdxLabel','probeIdxLabel2','probeIdxLabel3'].forEach(id => {
+    document.getElementById(id).textContent = 'i=' + probe;
+  });
+
+  const N = 280;
+  // 硬条：中间 40% 是 1，两边是 0
+  const bar = new Float32Array(N);
+  const center = N / 2;
+  const halfW = N * 0.2;
+  const leftEdge = Math.round(center - halfW);
+  const rightEdge = Math.round(center + halfW);
+  for (let i = 0; i < N; i++) {
+    bar[i] = (Math.abs(i - center) <= halfW) ? 1 : 0;
+  }
+
+  // ---- 生成核 ----
+  let kernel;
+  if (type === 'box') {
+    const r = Math.max(1, Math.round(sigma));
+    kernel = boxKernel1D(r);
+  } else {
+    kernel = gaussKernel1D(sigma);
+  }
+  const r = Math.floor(kernel.length / 2);
+
+  // ==== ① 原始信号 ====
+  const c0a = document.getElementById('c0a');
+  const ctx0a = c0a.getContext('2d');
+  ctx0a.clearRect(0, 0, 280, 80);
+  // 背景刻度
+  ctx0a.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let gx = 0; gx < 280; gx += 10) { ctx0a.beginPath(); ctx0a.moveTo(gx, 0); ctx0a.lineTo(gx, 80); ctx0a.stroke(); }
+  // 填充
+  for (let x = 0; x < 280; x++) {
+    const i = Math.floor(x / 280 * N);
+    const v = bar[Math.min(i, N - 1)];
+    ctx0a.fillStyle = v > 0.5 ? '#fff' : '#1a1a2e';
+    ctx0a.fillRect(x, 5, 1, 70);
+  }
+  // 边界线
+  ctx0a.strokeStyle = '#f85149'; ctx0a.lineWidth = 1.5; ctx0a.setLineDash([5,3]);
+  ctx0a.beginPath(); ctx0a.moveTo(leftEdge, 0); ctx0a.lineTo(leftEdge, 80); ctx0a.stroke();
+  ctx0a.beginPath(); ctx0a.moveTo(rightEdge, 0); ctx0a.lineTo(rightEdge, 80); ctx0a.stroke();
+  ctx0a.setLineDash([]);
+  // 标注 input[i]=1/0
+  ctx0a.fillStyle = '#fff'; ctx0a.font = 'bold 11px sans-serif';
+  ctx0a.fillText('input[i]=1', leftEdge - 5, 13);
+  ctx0a.fillText('input[i]=0', 0, 76);
+
+  // ==== ② 核权重 ====
+  const c0b = document.getElementById('c0b');
+  const ctx0b = c0b.getContext('2d');
+  ctx0b.clearRect(0, 0, 280, 150);
+  const barW = Math.max(1, Math.min(14, Math.floor(200 / kernel.length)));
+  const totalW = kernel.length * barW;
+  const startX = (280 - totalW) / 2;
+  const maxK = Math.max(...kernel);
+  const baseline = 130;
+
+  // 画 sigma 标注
+  ctx0b.fillStyle = '#8b949e';
+  ctx0b.font = '10px sans-serif';
+  if (type === 'gauss') {
+    ctx0b.fillText('σ = ' + sigma.toFixed(1) + '  |  r = ' + r + '  |  核长度 = ' + kernel.length, 8, 12);
+  } else {
+    ctx0b.fillText('盒式半径 = ' + Math.round(sigma) + '  |  核长度 = ' + kernel.length, 8, 12);
+  }
+
+  for (let i = 0; i < kernel.length; i++) {
+    const h = kernel[i] / maxK * 70;
+    const x = startX + i * barW;
+    // 柱子
+    const g = Math.round(60 + kernel[i] / maxK * 180);
+    ctx0b.fillStyle = `rgb(${g},${Math.round(g*0.4)},60)`;
+    ctx0b.fillRect(x, baseline - h, barW - 1, h);
+    // k=0 标注
+    if (i === r) {
+      ctx0b.fillStyle = '#d2991d';
+      ctx0b.font = 'bold 10px sans-serif';
+      ctx0b.fillText('k=0', x - 6, baseline + 14);
+    }
+  }
+
+  // 画平滑钟形曲线（叠加在柱子上方）
+  ctx0b.strokeStyle = '#58a6ff';
+  ctx0b.lineWidth = 2.5;
+  ctx0b.beginPath();
+  for (let i = 0; i < kernel.length; i++) {
+    const h = kernel[i] / maxK * 70;
+    const cx = startX + i * barW + barW / 2;
+    const cy = baseline - h;
+    if (i === 0) ctx0b.moveTo(cx, cy);
+    else ctx0b.lineTo(cx, cy);
+  }
+  ctx0b.stroke();
+  // 标注钟形曲线
+  const curveMidX = startX + (kernel.length * barW) / 2;
+  ctx0b.fillStyle = '#58a6ff';
+  ctx0b.font = 'bold 11px sans-serif';
+  ctx0b.fillText('← 钟形曲线（高斯函数）', curveMidX + 10, baseline - 78);
+  ctx0b.font = '9px sans-serif';
+  ctx0b.fillText('柱子 = 离散采样后的核权重', curveMidX + 10, baseline - 64);
+  // 在每个核柱下写数字（只在核不大时）
+  if (kernel.length <= 15) {
+    for (let i = 0; i < kernel.length; i++) {
+      const x = startX + i * barW + barW / 2;
+      ctx0b.fillStyle = '#c9d1d9';
+      ctx0b.font = '8px monospace';
+      ctx0b.textAlign = 'center';
+      ctx0b.fillText(kernel[i].toFixed(3), x, baseline + 24);
+    }
+  }
+  ctx0b.textAlign = 'start';
+  // 总和验证
+  const sumK = kernel.reduce((a,b)=>a+b,0);
+  ctx0b.fillStyle = '#3fb950';
+  ctx0b.font = '10px monospace';
+  ctx0b.fillText('Σ = ' + sumK.toFixed(4), 200, 12);
+
+  // ==== ③ 卷积探针可视化 ====
+  const cP = document.getElementById('c0probe');
+  const ctxP = cP.getContext('2d');
+  ctxP.clearRect(0, 0, 740, 120);
+
+  // 上半区：输入信号 + 高亮核窗口
+  const signalH = 45;
+  const signalY = 5;
+  const pxW = 740 / N;
+  for (let x = 0; x < 740; x++) {
+    const i = Math.floor(x / pxW);
+    const v = bar[Math.min(i, N - 1)];
+    let inWindow = (i >= probe - r && i <= probe + r);
+    ctxP.fillStyle = inWindow ? (v > 0.5 ? '#d2991d' : '#332200') : (v > 0.5 ? '#444' : '#0d1117');
+    ctxP.fillRect(x, signalY, 1, signalH);
+  }
+  // 信号边界线
+  ctxP.strokeStyle = '#f85149'; ctxP.lineWidth = 1; ctxP.setLineDash([4,3]);
+  ctxP.beginPath(); ctxP.moveTo(leftEdge * pxW, signalY); ctxP.lineTo(leftEdge * pxW, signalY + signalH); ctxP.stroke();
+  ctxP.beginPath(); ctxP.moveTo(rightEdge * pxW, signalY); ctxP.lineTo(rightEdge * pxW, signalY + signalH); ctxP.stroke();
+  ctxP.setLineDash([]);
+  // 核窗口范围框
+  const winL = (probe - r) * pxW, winR = (probe + r + 1) * pxW;
+  ctxP.strokeStyle = '#d2991d'; ctxP.lineWidth = 1.5;
+  ctxP.strokeRect(winL, signalY, winR - winL, signalH);
+  // 探头位置线
+  ctxP.strokeStyle = '#58a6ff'; ctxP.lineWidth = 2;
+  ctxP.beginPath(); ctxP.moveTo(probe * pxW, signalY - 2); ctxP.lineTo(probe * pxW, signalY + signalH + 2); ctxP.stroke();
+  ctxP.fillStyle = '#58a6ff'; ctxP.font = 'bold 10px sans-serif';
+  ctxP.fillText('i=' + probe, Math.min(probe * pxW + 4, 700), signalY - 4);
+
+  // 下半区：核对齐到探头位置，每个核条对应一个输入
+  const kernelY = 62;
+  const kernelH = 50;
+  const kPxW = pxW;
+  for (let k = -r; k <= r; k++) {
+    const i = probe + k;
+    if (i < 0 || i >= N) continue;
+    const kv = kernel[k + r];
+    const kx = i * kPxW;
+    const kh = kv / maxK * kernelH;
+    const g = Math.round(60 + kv / maxK * 180);
+    ctxP.fillStyle = `rgb(${g},${Math.round(g*0.5)},60)`;
+    ctxP.fillRect(kx, kernelY + kernelH - kh, kPxW - 1, kh);
+    // 在柱顶写权重
+    if (kernel.length <= 12) {
+      ctxP.fillStyle = '#d2991d';
+      ctxP.font = '7px monospace';
+      ctxP.textAlign = 'center';
+      ctxP.fillText(kv.toFixed(2), kx + kPxW / 2, kernelY + kernelH - kh - 2);
+    }
+  }
+  ctxP.textAlign = 'start';
+  // k=0 线
+  ctxP.strokeStyle = '#58a6ff'; ctxP.lineWidth = 1; ctxP.setLineDash([2,2]);
+  ctxP.beginPath(); ctxP.moveTo(probe * pxW, kernelY); ctxP.lineTo(probe * pxW, kernelY + kernelH); ctxP.stroke();
+  ctxP.setLineDash([]);
+  // 连接线：每个input到对应的kernel
+  if (kernel.length <= 12) {
+    for (let k = -r; k <= r; k++) {
+      const i = probe + k;
+      if (i < 0 || i >= N) continue;
+      const ix = i * kPxW + kPxW / 2;
+      ctxP.strokeStyle = 'rgba(255,255,255,0.1)'; ctxP.lineWidth = 0.5;
+      ctxP.beginPath(); ctxP.moveTo(ix, signalY + signalH); ctxP.lineTo(ix, kernelY); ctxP.stroke();
+    }
+  }
+  // 标签
+  ctxP.fillStyle = '#8b949e'; ctxP.font = '10px sans-serif';
+  ctxP.fillText('← input[i+k]', 2, signalY + 12);
+  ctxP.fillText('← kernel[k] × input[i+k]', 2, kernelY + 12);
+
+  // ==== ④ 模糊结果 ====
+  const c0c = document.getElementById('c0c');
+  const ctx0c = c0c.getContext('2d');
+  ctx0c.clearRect(0, 0, 280, 80);
+  const blurred = convolve1D(bar, kernel);
+  // 背景刻度
+  ctx0c.strokeStyle = 'rgba(255,255,255,0.04)';
+  for (let gx = 0; gx < 280; gx += 10) { ctx0c.beginPath(); ctx0c.moveTo(gx, 0); ctx0c.lineTo(gx, 80); ctx0c.stroke(); }
+  for (let x = 0; x < 280; x++) {
+    const i = Math.floor(x / 280 * N);
+    const v = blurred[Math.min(i, N - 1)];
+    ctx0c.fillStyle = `rgb(${Math.round(v*255)},${Math.round(v*255)},${Math.round(v*255)})`;
+    ctx0c.fillRect(x, 5, 1, 70);
+  }
+  // 探头标记
+  const probeX = probe / N * 280;
+  ctx0c.strokeStyle = '#58a6ff'; ctx0c.lineWidth = 2;
+  ctx0c.beginPath(); ctx0c.moveTo(probeX, 0); ctx0c.lineTo(probeX, 80); ctx0c.stroke();
+  ctx0c.fillStyle = '#58a6ff'; ctx0c.font = '10px sans-serif';
+  ctx0c.fillText('i=' + probe, Math.min(probeX + 3, 250), 12);
+  // 原始边界虚线
+  ctx0c.strokeStyle = 'rgba(248,81,73,0.4)'; ctx0c.lineWidth = 1; ctx0c.setLineDash([4,3]);
+  const lx = leftEdge / N * 280, rx = rightEdge / N * 280;
+  ctx0c.beginPath(); ctx0c.moveTo(lx, 0); ctx0c.lineTo(lx, 80); ctx0c.stroke();
+  ctx0c.beginPath(); ctx0c.moveTo(rx, 0); ctx0c.lineTo(rx, 80); ctx0c.stroke();
+  ctx0c.setLineDash([]);
+
+  // ==== ⑤ 观测值 ====
+  const probeResult = document.getElementById('probeResult');
+  const probeVal = probe >= 0 && probe < N ? blurred[probe] : 0;
+  probeResult.textContent = probeVal.toFixed(4);
+  probeResult.style.color = probeVal > 0.5 ? '#fff' : probeVal > 0.01 ? '#58a6ff' : '#8b949e';
+
+  // ==== 计算过程文字 ====
+  const calcDiv = document.getElementById('probeCalc');
+  if (probe >= 0 && probe < N && kernel.length <= 21) {
+    let parts = [];
+    let total = 0;
+    for (let k = -r; k <= r; k++) {
+      const i = probe + k;
+      const iv = (i >= 0 && i < N) ? bar[i] : 0;
+      const kv = kernel[k + r];
+      const term = iv * kv;
+      total += term;
+      const s = (k === 0 ? '*' : ' ');
+      const colorTag = iv > 0.5 ? 'style="color:#d2991d"' : 'style="color:#555"';
+      parts.push(`${s}<span ${colorTag}>${iv}×${kv.toFixed(4)}</span>`);
+    }
+    calcDiv.innerHTML = 'result[' + probe + '] = ' + parts.join(' + ') + ' = <b style="color:#58a6ff">' + total.toFixed(4) + '</b>';
+  } else if (kernel.length > 21) {
+    calcDiv.innerHTML = '核窗口太大（' + kernel.length + ' 项），减小 σ 可看到逐项展开';
+  } else {
+    calcDiv.innerHTML = '位置越界';
+  }
+}
+
+/* ============ 第1课 ============ */
+function lesson1() {
+  const blur = parseInt(document.getElementById('blur1').value);
+  const bw = parseInt(document.getElementById('boxW1').value);
+  const bh = parseInt(document.getElementById('boxH1').value);
+  const bgHex = document.getElementById('bgColor1').value;
+  const shHex = document.getElementById('shadowColor1').value;
+  const opacity = parseInt(document.getElementById('opacity1').value) / 100;
+  document.getElementById('blur1Val').textContent = blur;
+  document.getElementById('boxW1Val').textContent = bw;
+  document.getElementById('boxH1Val').textContent = bh;
+  document.getElementById('opacity1Val').textContent = Math.round(opacity * 100) + '%';
+
+  // hex → RGB
+  const bgR = parseInt(bgHex.slice(1,3), 16), bgG = parseInt(bgHex.slice(3,5), 16), bgB = parseInt(bgHex.slice(5,7), 16);
+  const shR = parseInt(shHex.slice(1,3), 16), shG = parseInt(shHex.slice(3,5), 16), shB = parseInt(shHex.slice(5,7), 16);
+
+  // alpha blending: result = bg * (1 - a*opacity) + shadow * (a*opacity)
+  function blend(a) {
+    const ma = a * opacity;
+    const ia = 1 - ma;
+    return { r: Math.round(bgR * ia + shR * ma), g: Math.round(bgG * ia + shG * ma), b: Math.round(bgB * ia + shB * ma) };
+  }
+
+  const W = 180, H = 180;
+  const canvases = ['c1a','c1b','c1c','c1d'].map(id => document.getElementById(id));
+  canvases.forEach(c => { c.width = W; c.height = H; });
+
+  const sigma = blur / 3.0;
+  const kernel = gaussKernel1D(sigma);
+
+  // 生成无模糊盒子
+  function genBox() {
+    const arr = new Float32Array(H);
+    const y0 = Math.floor((H - bh) / 2);
+    const y1 = y0 + bh;
+    for (let y = 0; y < H; y++) arr[y] = (y >= y0 && y < y1) ? 1 : 0;
+    return arr;
+  }
+
+  const boxY = genBox();
+
+  // ① 无模糊盒子
+  const ctx1a = canvases[0].getContext('2d');
+  const img1a = ctx1a.createImageData(W, H);
+  for (let x = 0; x < W; x++) {
+    const dx = x - W/2;
+    const insideX = Math.abs(dx) < bw/2 ? 1 : 0;
+    for (let y = 0; y < H; y++) {
+      const v = insideX * boxY[y];
+      const c = blend(v);
+      const idx = (y * W + x) * 4;
+      img1a.data[idx] = c.r; img1a.data[idx+1] = c.g; img1a.data[idx+2] = c.b; img1a.data[idx+3] = 255;
+    }
+  }
+  ctx1a.putImageData(img1a, 0, 0);
+
+  // ② 水平模糊剖面
+  const ctx1b = canvases[1].getContext('2d');
+  const rowIn = new Float32Array(W);
+  const x0 = Math.floor(W/2 - bw/2), x1 = Math.floor(W/2 + bw/2);
+  for (let x = 0; x < W; x++) rowIn[x] = (x >= x0 && x < x1) ? 1 : 0;
+  const rowBlur = convolve1D(rowIn, kernel);
+  const img1b = ctx1b.createImageData(W, H);
+  for (let x = 0; x < W; x++) {
+    const c = blend(rowBlur[x]);
+    for (let y = 0; y < H; y++) {
+      const idx = (y * W + x) * 4;
+      img1b.data[idx] = c.r; img1b.data[idx+1] = c.g; img1b.data[idx+2] = c.b; img1b.data[idx+3] = 255;
+    }
+  }
+  ctx1b.putImageData(img1b, 0, 0);
+
+  // ③ 垂直模糊剖面
+  const ctx1c = canvases[2].getContext('2d');
+  const colBlur = convolve1D(boxY, kernel);
+  const img1c = ctx1c.createImageData(W, H);
+  for (let y = 0; y < H; y++) {
+    const c = blend(colBlur[y]);
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 4;
+      img1c.data[idx] = c.r; img1c.data[idx+1] = c.g; img1c.data[idx+2] = c.b; img1c.data[idx+3] = 255;
+    }
+  }
+  ctx1c.putImageData(img1c, 0, 0);
+
+  // ④ 乘积 = 二维模糊
+  const c1d = canvases[3];
+  const ctx1d = c1d.getContext('2d');
+  const imgData1d = ctx1d.createImageData(W, H);
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y < H; y++) {
+      const v = rowBlur[x] * colBlur[y];
+      const c = blend(v);
+      const idx = (y * W + x) * 4;
+      imgData1d.data[idx] = c.r; imgData1d.data[idx+1] = c.g; imgData1d.data[idx+2] = c.b; imgData1d.data[idx+3] = 255;
+    }
+  }
+  ctx1d.putImageData(imgData1d, 0, 0);
+
+  // 存储数据供鼠标探针使用
+  c1d._rowBlur = rowBlur;
+  c1d._colBlur = colBlur;
+  c1d._imgData = imgData1d;
+
+  // 重绘步骤④（含探针十字线）
+  function redraw1dProbe(px, py) {
+    ctx1d.putImageData(imgData1d, 0, 0); // 恢复原图
+    if (px == null || py == null) {
+      document.getElementById('probe1dInfo').textContent = '';
+      return;
+    }
+    const rx = rowBlur[px];
+    const ry = colBlur[py];
+    const rv = rx * ry;
+
+    // 画十字线
+    ctx1d.strokeStyle = '#58a6ff';
+    ctx1d.lineWidth = 1;
+    ctx1d.setLineDash([3,2]);
+    ctx1d.beginPath(); ctx1d.moveTo(px, 0); ctx1d.lineTo(px, H); ctx1d.stroke();
+    ctx1d.beginPath(); ctx1d.moveTo(0, py); ctx1d.lineTo(W, py); ctx1d.stroke();
+    ctx1d.setLineDash([]);
+
+    // 画交点
+    ctx1d.fillStyle = '#58a6ff';
+    ctx1d.beginPath(); ctx1d.arc(px, py, 3, 0, Math.PI * 2); ctx1d.fill();
+
+    // 信息文字
+    document.getElementById('probe1dInfo').innerHTML =
+      `<span style="color:var(--accent)">rowBlur[${px}]</span>=${rx.toFixed(3)}  ×  ` +
+      `<span style="color:var(--green)">colBlur[${py}]</span>=${ry.toFixed(3)}  =  ` +
+      `<b style="color:var(--yellow)">${rv.toFixed(4)}</b>`;
+  }
+
+  c1d.onmousemove = function(e) {
+    const rect = c1d.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) / rect.width;
+    const sy = (e.clientY - rect.top) / rect.height;
+    const px = Math.floor(sx * W);
+    const py = Math.floor(sy * H);
+    if (px >= 0 && px < W && py >= 0 && py < H) {
+      redraw1dProbe(px, py);
+    }
+  };
+  c1d.onmouseleave = function() { redraw1dProbe(null, null); };
+}
+
+/* ============ 通用方法：标准两遍分离卷积 ============ */
+function lesson1b() {
+  const blur = parseInt(document.getElementById('blur1b').value);
+  const boxW = parseInt(document.getElementById('boxW1b').value);
+  const boxH = parseInt(document.getElementById('boxH1b').value);
+  const bgHex = document.getElementById('bgColor1b').value;
+  const shadowHex = document.getElementById('shadowColor1b').value;
+  const opacity = parseInt(document.getElementById('opacity1b').value) / 100;
+
+  document.getElementById('blur1bVal').textContent = blur;
+  document.getElementById('boxW1bVal').textContent = boxW;
+  document.getElementById('boxH1bVal').textContent = boxH;
+  document.getElementById('opacity1bVal').textContent = Math.round(opacity * 100) + '%';
+
+  const W = 200, H = 200;
+  const boxLeft = Math.floor((W - boxW) / 2);
+  const boxTop = Math.floor((H - boxH) / 2);
+  const sigma = blur / 3.0;
+  const kernel = gaussKernel1D(sigma);
+
+  // 步骤①：光栅化矩形 mask（0/1）
+  const mask = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const inside = (x >= boxLeft && x < boxLeft + boxW && y >= boxTop && y < boxTop + boxH);
+      mask[y * W + x] = inside ? 1 : 0;
+    }
+  }
+
+  // 步骤②：水平 1D 卷积
+  const horiz = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const row = new Float32Array(W);
+    for (let x = 0; x < W; x++) row[x] = mask[y * W + x];
+    const blurred = convolve1D(row, kernel);
+    for (let x = 0; x < W; x++) horiz[y * W + x] = blurred[x];
+  }
+
+  // 步骤③：垂直 1D 卷积
+  const final = new Float32Array(W * H);
+  for (let x = 0; x < W; x++) {
+    const col = new Float32Array(H);
+    for (let y = 0; y < H; y++) col[y] = horiz[y * W + x];
+    const blurred = convolve1D(col, kernel);
+    for (let y = 0; y < H; y++) final[y * W + x] = blurred[y];
+  }
+
+  // 渲染工具函数
+  const bgR = parseInt(bgHex.slice(1, 3), 16), bgG = parseInt(bgHex.slice(3, 5), 16), bgB = parseInt(bgHex.slice(5, 7), 16);
+  const shR = parseInt(shadowHex.slice(1, 3), 16), shG = parseInt(shadowHex.slice(3, 5), 16), shB = parseInt(shadowHex.slice(5, 7), 16);
+
+  function compositeAlpha(a) {
+    const srcAlpha = Math.min(1, Math.max(0, a)) * opacity;
+    const r = Math.round(shR * srcAlpha + bgR * (1 - srcAlpha));
+    const g = Math.round(shG * srcAlpha + bgG * (1 - srcAlpha));
+    const b = Math.round(shB * srcAlpha + bgB * (1 - srcAlpha));
+    return [r, g, b];
+  }
+
+  function renderCanvas(canvasId, buf) {
+    const cv = document.getElementById(canvasId);
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(W, H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const v = buf[y * W + x];
+        const [r, g, b] = compositeAlpha(v);
+        const idx = (y * W + x) * 4;
+        img.data[idx] = r; img.data[idx + 1] = g; img.data[idx + 2] = b;
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return img;
+  }
+
+  renderCanvas('c1b_a', mask);
+  renderCanvas('c1b_b', horiz);
+  const imgFinal = renderCanvas('c1b_c', final);
+
+  // 探针
+  const c1b_c = document.getElementById('c1b_c');
+  const ctxProbe = c1b_c.getContext('2d');
+  c1b_c.onmousemove = function (e) {
+    ctxProbe.putImageData(imgFinal, 0, 0);
+    const rect = c1b_c.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) / rect.width;
+    const sy = (e.clientY - rect.top) / rect.height;
+    const px = Math.floor(sx * W);
+    const py = Math.floor(sy * H);
+    if (px < 0 || px >= W || py < 0 || py >= H) {
+      document.getElementById('probe1bInfo').textContent = '';
+      return;
+    }
+    const mv = mask[py * W + px];
+    const hv = horiz[py * W + px];
+    const fv = final[py * W + px];
+
+    // 画十字线和交叉点
+    ctxProbe.strokeStyle = '#e94560';
+    ctxProbe.lineWidth = 1;
+    ctxProbe.setLineDash([3, 2]);
+    ctxProbe.beginPath(); ctxProbe.moveTo(px, 0); ctxProbe.lineTo(px, H); ctxProbe.stroke();
+    ctxProbe.beginPath(); ctxProbe.moveTo(0, py); ctxProbe.lineTo(W, py); ctxProbe.stroke();
+    ctxProbe.setLineDash([]);
+    ctxProbe.fillStyle = '#e94560';
+    ctxProbe.beginPath(); ctxProbe.arc(px, py, 3, 0, Math.PI * 2); ctxProbe.fill();
+
+    document.getElementById('probe1bInfo').innerHTML =
+      `<span style="color:var(--dim)">像素(${px},${py})</span>  ` +
+      `mask=<b>${mv}</b>  →  ` +
+      `横向=<b style="color:var(--accent)">${hv.toFixed(4)}</b>  →  ` +
+      `纵向=<b style="color:var(--green)">${fv.toFixed(4)}</b>` +
+      `<span style="margin-left:12px;color:var(--dim);font-size:10px">（对比第1课同位置的 rowBlur×colBlur，值一致）</span>`;
+  };
+  c1b_c.onmouseleave = function () {
+    ctxProbe.putImageData(imgFinal, 0, 0);
+    document.getElementById('probe1bInfo').textContent = '';
+  };
+}
+
+/* ============ 第2课 ============ */
+function lesson2() {
+  const spread = parseInt(document.getElementById('spread').value);
+  const blur = parseInt(document.getElementById('blur2').value);
+  const offX = parseInt(document.getElementById('offX').value);
+  const offY = parseInt(document.getElementById('offY').value);
+  const radius = parseInt(document.getElementById('radius2').value);
+  document.getElementById('spreadVal').textContent = spread;
+  document.getElementById('blur2Val').textContent = blur;
+  document.getElementById('offXVal').textContent = offX;
+  document.getElementById('offYVal').textContent = offY;
+  document.getElementById('radius2Val').textContent = radius;
+
+  const c = document.getElementById('c2big');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+
+  // 布局：5 步，每步占 200px + 间距
+  const stepW = 200;
+  const gap = 25;
+  const boxW = 90, boxH = 70;
+  const shadowColor = 'rgba(0,0,0,0.5)';
+
+  for (let step = 0; step < 5; step++) {
+    const ox = step * (stepW + gap) + 30;
+    const oy = 10;
+
+    // 标签
+    const labels = ['① 原始盒子', '② Spread 膨胀', '③ 高斯模糊', '④ 偏移 Offset', '⑤ 合成到盒子后'];
+    ctx.fillStyle = '#8b949e';
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(labels[step], ox + stepW/2, oy - 2);
+
+    // 画背景网格
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 0.5;
+    for (let gx = ox; gx < ox + stepW; gx += 10) { ctx.beginPath(); ctx.moveTo(gx, oy); ctx.lineTo(gx, oy + H - 10); ctx.stroke(); }
+    for (let gy = oy; gy < oy + H - 10; gy += 10) { ctx.beginPath(); ctx.moveTo(ox, gy); ctx.lineTo(ox + stepW, gy); ctx.stroke(); }
+
+    const cx = ox + stepW / 2;
+    const cy = oy + (H - 10) / 2;
+
+    switch (step) {
+      case 0: { // 原始盒子
+        drawRoundRect(ctx, cx - boxW/2, cy - boxH/2, boxW, boxH, radius, '#fff', '#30363d');
+        break;
+      }
+      case 1: { // Spread
+        const sx = cx - boxW/2 - spread;
+        const sy = cy - boxH/2 - spread;
+        const sw = boxW + spread * 2;
+        const sh = boxH + spread * 2;
+        const sr = Math.max(0, radius + spread);
+        drawRoundRect(ctx, sx, sy, sw, sh, sr, shadowColor, 'none');
+        // 画原始盒子虚线
+        ctx.strokeStyle = '#f85149';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3,3]);
+        ctx.beginPath();
+        drawRoundPath(ctx, cx - boxW/2, cy - boxH/2, boxW, boxH, radius);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (spread !== 0) {
+          ctx.fillStyle = '#d2991d';
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'center';
+          const arrowY = cy - boxH/2 - spread - 14;
+          ctx.fillText(spread > 0 ? `外扩 ${spread}px` : `内缩 ${Math.abs(spread)}px`, cx, arrowY);
+        }
+        break;
+      }
+      case 2: { // 高斯模糊
+        const sx = cx - boxW/2 - spread;
+        const sy = cy - boxH/2 - spread;
+        const sw = boxW + spread * 2;
+        const sh = boxH + spread * 2;
+        const sr = Math.max(0, radius + spread);
+        if (blur > 0) {
+          drawBlurredRoundRect(ctx, sx, sy, sw, sh, sr, blur, shadowColor);
+        } else {
+          drawRoundRect(ctx, sx, sy, sw, sh, sr, shadowColor, 'none');
+        }
+        // 画原始虚线
+        ctx.strokeStyle = '#f85149';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3,3]);
+        ctx.beginPath();
+        drawRoundPath(ctx, sx, sy, sw, sh, sr);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (blur > 0) {
+          ctx.fillStyle = '#d2991d';
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`blur ${blur}px`, cx, sy - 12);
+        }
+        break;
+      }
+      case 3: { // Offset
+        const sx = cx - boxW/2 - spread + offX;
+        const sy = cy - boxH/2 - spread + offY;
+        const sw = boxW + spread * 2;
+        const sh = boxH + spread * 2;
+        const sr = Math.max(0, radius + spread);
+        if (blur > 0) {
+          drawBlurredRoundRect(ctx, sx, sy, sw, sh, sr, blur, shadowColor);
+        } else {
+          drawRoundRect(ctx, sx, sy, sw, sh, sr, shadowColor, 'none');
+        }
+        // 画原始位置虚线
+        ctx.strokeStyle = '#f85149';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3,3]);
+        ctx.beginPath();
+        const ox2 = cx - boxW/2 - spread;
+        const oy2 = cy - boxH/2 - spread;
+        drawRoundPath(ctx, ox2, oy2, sw, sh, sr);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (offX !== 0 || offY !== 0) {
+          ctx.fillStyle = '#d2991d';
+          ctx.font = '11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`偏移 (${offX}, ${offY})`, cx + offX, sy - 12);
+        }
+        // 箭头
+        ctx.strokeStyle = '#d2991d';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2,2]);
+        ctx.beginPath();
+        ctx.moveTo(ox2 + sw/2, oy2 + sh/2);
+        ctx.lineTo(ox2 + sw/2 + offX, oy2 + sh/2 + offY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        break;
+      }
+      case 4: { // 合成
+        const sx = cx - boxW/2 - spread + offX;
+        const sy = cy - boxH/2 - spread + offY;
+        const sw = boxW + spread * 2;
+        const sh = boxH + spread * 2;
+        const sr = Math.max(0, radius + spread);
+        if (blur > 0) {
+          drawBlurredRoundRect(ctx, sx, sy, sw, sh, sr, blur, shadowColor);
+        } else {
+          drawRoundRect(ctx, sx, sy, sw, sh, sr, shadowColor, 'none');
+        }
+        // 盒子画在上面
+        drawRoundRect(ctx, cx - boxW/2, cy - boxH/2, boxW, boxH, radius, '#fff', '#30363d');
+        break;
+      }
+    }
+  }
+}
+
+function drawRoundRect(ctx, x, y, w, h, r, fill, stroke) {
+  if (r > Math.min(w, h) / 2) r = Math.min(w, h) / 2;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+  if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke && stroke !== 'none') { ctx.strokeStyle = stroke; ctx.lineWidth = 1.5; ctx.stroke(); }
+}
+
+function drawRoundPath(ctx, x, y, w, h, r) {
+  if (r > Math.min(w, h) / 2) r = Math.min(w, h) / 2;
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+function drawBlurredRoundRect(ctx, x, y, w, h, r, blur, color) {
+  // 用多层半透明模拟高斯模糊的视觉效果
+  const layers = Math.min(blur, 12);
+  const baseAlpha = 0.4;
+  for (let i = layers; i >= 0; i--) {
+    const t = i / layers;
+    const expand = blur * t;
+    const alpha = baseAlpha / layers;
+    ctx.fillStyle = `rgba(0,0,0,${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    const rx = x - expand, ry = y - expand;
+    const rw = w + expand * 2, rh = h + expand * 2;
+    const rr = Math.max(0, r + expand);
+    if (rr > Math.min(rw, rh) / 2) {
+      // too small, skip arc
+      ctx.rect(rx, ry, rw, rh);
+    } else {
+      ctx.moveTo(rx + rr, ry);
+      ctx.lineTo(rx + rw - rr, ry);
+      ctx.arcTo(rx + rw, ry, rx + rw, ry + rr, rr);
+      ctx.lineTo(rx + rw, ry + rh - rr);
+      ctx.arcTo(rx + rw, ry + rh, rx + rw - rr, ry + rh, rr);
+      ctx.lineTo(rx + rr, ry + rh);
+      ctx.arcTo(rx, ry + rh, rx, ry + rh - rr, rr);
+      ctx.lineTo(rx, ry + rr);
+      ctx.arcTo(rx, ry, rx + rr, ry, rr);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
+
+/* ============ 第3课 ============ */
+function cdfGauss(d, blur) {
+  const sigma = blur / 3.0;
+  if (d <= -blur) return 1;
+  if (d >= blur) return 0;
+  const t = d / (sigma * Math.SQRT2);
+  const sign = t < 0 ? -1 : 1;
+  const x = Math.abs(t);
+  const p  = 0.3275911;
+  const a1 = 0.254829592, a2 = -0.284496736, a3 = 1.421413741, a4 = -1.453152027, a5 = 1.061405429;
+  const y = 1 / (1 + p * x);
+  const erf_approx = sign * (1 - ((((a5 * y + a4) * y + a3) * y + a2) * y + a1) * y * Math.exp(-x * x));
+  const cdf = 0.5 + 0.5 * erf_approx;
+  return 1 - cdf;
+}
+
+function lesson3() {
+  const cr = parseInt(document.getElementById('cr').value);
+  const cb = parseInt(document.getElementById('cb').value);
+  const boxW = parseInt(document.getElementById('cboxW').value);
+  const boxH = parseInt(document.getElementById('cboxH').value);
+  document.getElementById('crVal').textContent = cr;
+  document.getElementById('cbVal').textContent = cb;
+  document.getElementById('cboxWVal').textContent = boxW;
+  document.getElementById('cboxHVal').textContent = boxH;
+
+  draw1DVerification(cb);
+  drawCDFCurve(cb);
+
+  const W = 260, H = 200;
+  const cx = W / 2, cy = H / 2;
+  const hw = boxW / 2, hh = boxH / 2;
+  const r = cr;
+
+  // 圆角矩形 SDF（Inigo Quilez 公式）
+  function sdfRoundRect(x, y) {
+    const px = Math.abs(x - cx);
+    const py = Math.abs(y - cy);
+    const qx = px - (hw - r);
+    const qy = py - (hh - r);
+    const ax = Math.max(qx, 0);
+    const ay = Math.max(qy, 0);
+    return Math.min(Math.max(qx, qy), 0) + Math.sqrt(ax * ax + ay * ay) - r;
+  }
+
+  const c1 = document.getElementById('c3a');
+  const c2 = document.getElementById('c3b');
+  const c3 = document.getElementById('c3c');
+  c1.width = W; c1.height = H;
+  c2.width = W; c2.height = H;
+  c3.width = W; c3.height = H;
+
+  const ctx1 = c1.getContext('2d');
+  const ctx2 = c2.getContext('2d');
+  const ctx3 = c3.getContext('2d');
+
+  const img1 = ctx1.createImageData(W, H);
+  const img2 = ctx2.createImageData(W, H);
+  const img3 = ctx3.createImageData(W, H);
+
+  const sdfArr = new Float32Array(W * H);
+  const displayRange = Math.max(r, cb) * 2;
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const sdf = sdfRoundRect(x, y);
+      sdfArr[y * W + x] = sdf;
+      const idx = (y * W + x) * 4;
+
+      // ① 硬边界
+      const hard = sdf <= 0 ? 255 : 0;
+      img1.data[idx] = img1.data[idx + 1] = img1.data[idx + 2] = hard;
+      img1.data[idx + 3] = 255;
+
+      // ② SDF 灰度图：边界=中灰(128)，内部=亮，外部=暗
+      let g = 128 - (sdf / displayRange) * 120;
+      g = Math.max(8, Math.min(248, g));
+      img2.data[idx] = img2.data[idx + 1] = img2.data[idx + 2] = g;
+      img2.data[idx + 3] = 255;
+
+      // ③ CDF 查表 → 最终阴影
+      const alpha = Math.round(cdfGauss(sdf, cb) * 255);
+      img3.data[idx] = 50; img3.data[idx + 1] = 50; img3.data[idx + 2] = 50;
+      img3.data[idx + 3] = alpha;
+    }
+  }
+
+  ctx1.putImageData(img1, 0, 0);
+  ctx2.putImageData(img2, 0, 0);
+  ctx3.putImageData(img3, 0, 0);
+
+  // 画边界线
+  [ctx1, ctx2, ctx3].forEach(ctx => {
+    ctx.strokeStyle = '#f85149';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3,3]);
+    drawRoundPath(ctx, cx - hw, cy - hh, boxW, boxH, r);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // SDF 等距线（用膨胀/收缩的圆角矩形画）
+  ctx2.strokeStyle = 'rgba(100,180,255,0.35)';
+  ctx2.lineWidth = 0.5;
+  const step = Math.max(2, (r + cb) / 6);
+  for (let d = -r; d <= cb * 1.5; d += step) {
+    const er = Math.max(0.5, r + d);
+    const ew = boxW + d * 2;
+    const eh = boxH + d * 2;
+    if (ew > 2 && eh > 2) {
+      const sx = cx - ew / 2, sy = cy - eh / 2;
+      ctx2.beginPath();
+      drawRoundPath(ctx2, sx, sy, ew, eh, er);
+      ctx2.stroke();
+    }
+  }
+
+  // 探针
+  function redraw3Probe(px, py) {
+    ctx3.putImageData(img3, 0, 0);
+    if (px == null || py == null) {
+      document.getElementById('probe3Info').textContent = '';
+      return;
+    }
+    const sd = sdfArr[py * W + px];
+    const alpha = cdfGauss(sd, cb);
+    const qx = Math.abs(px - cx) - (hw - r);
+    const qy = Math.abs(py - cy) - (hh - r);
+
+    let region;
+    if (qx > 0 && qy > 0) region = '角落外侧';
+    else if (qx > 0) region = '直边外侧';
+    else if (qy > 0) region = '直边外侧';
+    else region = '内部';
+
+    ctx3.strokeStyle = '#58a6ff';
+    ctx3.lineWidth = 1;
+    ctx3.setLineDash([3,2]);
+    ctx3.beginPath(); ctx3.moveTo(px, 0); ctx3.lineTo(px, H); ctx3.stroke();
+    ctx3.beginPath(); ctx3.moveTo(0, py); ctx3.lineTo(W, py); ctx3.stroke();
+    ctx3.setLineDash([]);
+    ctx3.fillStyle = '#58a6ff';
+    ctx3.beginPath(); ctx3.arc(px, py, 3, 0, Math.PI * 2); ctx3.fill();
+
+    const distClr = sd < 0 ? 'var(--green)' : sd > 0 ? 'var(--yellow)' : '#fff';
+    const alphaClr = alpha > 0.5 ? '#fff' : alpha > 0.05 ? '#58a6ff' : 'var(--dim)';
+
+    document.getElementById('probe3Info').innerHTML =
+      `<span style="color:var(--dim)">像素(${px},${py})</span>  ` +
+      `<span style="color:var(--dim)">qx=${qx.toFixed(1)} qy=${qy.toFixed(1)}</span>  →  ` +
+      `<span style="color:var(--dim)">区域:<b style="color:var(--accent)">${region}</b></span>  →  ` +
+      `<span style="color:var(--dim)">SDF=<b style="color:${distClr}">${sd.toFixed(2)}</b></span>  →  ` +
+      `<span style="color:var(--dim)">查CDF表→alpha=<b style="color:${alphaClr}">${alpha.toFixed(4)}</b></span>`;
+  }
+
+  c3.onmousemove = function(e) {
+    const rect = c3.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) / rect.width;
+    const sy = (e.clientY - rect.top) / rect.height;
+    const px = Math.floor(sx * W);
+    const py = Math.floor(sy * H);
+    if (px >= 0 && px < W && py >= 0 && py < H) redraw3Probe(px, py);
+  };
+  c3.onmouseleave = function() { redraw3Probe(null, null); };
+}
+
+/* ============ 第3课 方案二：两遍分离卷积 ============ */
+function lesson3b() {
+  const cr = parseInt(document.getElementById('cr').value);
+  const cb = parseInt(document.getElementById('cb').value);
+  const boxW = parseInt(document.getElementById('cboxW').value);
+  const boxH = parseInt(document.getElementById('cboxH').value);
+
+  const W = 260, H = 200;
+  const cx = W / 2, cy = H / 2;
+  const hw = boxW / 2, hh = boxH / 2;
+  const r = cr;
+  const sigma = cb / 3.0;
+  const kernel = gaussKernel1D(sigma);
+  const kr = Math.floor(kernel.length / 2);
+
+  // 光栅化圆角矩形 mask（0/1 浮点值）
+  const mask = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const px = Math.abs(x - cx);
+      const py = Math.abs(y - cy);
+      const qx = px - (hw - r);
+      const qy = py - (hh - r);
+      const ax = Math.max(qx, 0);
+      const ay = Math.max(qy, 0);
+      const sdf = Math.min(Math.max(qx, qy), 0) + Math.sqrt(ax * ax + ay * ay) - r;
+      mask[y * W + x] = sdf <= 0 ? 1 : 0;
+    }
+  }
+
+  // 第一遍：水平方向 1D 高斯卷积
+  const horiz = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const row = new Float32Array(W);
+    for (let x = 0; x < W; x++) row[x] = mask[y * W + x];
+    const blurred = convolve1D(row, kernel);
+    for (let x = 0; x < W; x++) horiz[y * W + x] = blurred[x];
+  }
+
+  // 第二遍：垂直方向 1D 高斯卷积（对中间结果 horiz 按列做）
+  const final = new Float32Array(W * H);
+  for (let x = 0; x < W; x++) {
+    const col = new Float32Array(H);
+    for (let y = 0; y < H; y++) col[y] = horiz[y * W + x];
+    const blurred = convolve1D(col, kernel);
+    for (let y = 0; y < H; y++) final[y * W + x] = blurred[y];
+  }
+
+  // 渲染三个画布
+  function renderCanvas(canvasId, buf, drawBorder) {
+    const cv = document.getElementById(canvasId);
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(W, H);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const v = buf[y * W + x];
+        const alpha = Math.round(Math.min(1, Math.max(0, v)) * 255);
+        const idx = (y * W + x) * 4;
+        img.data[idx] = 50; img.data[idx + 1] = 50; img.data[idx + 2] = 50;
+        img.data[idx + 3] = alpha;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    if (drawBorder) {
+      ctx.strokeStyle = '#f85149';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      drawRoundPath(ctx, cx - hw, cy - hh, boxW, boxH, r);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    return img;
+  }
+
+  renderCanvas('c3m2a', mask, true);
+  renderCanvas('c3m2b', horiz, true);
+  const img3b = renderCanvas('c3m2c', final, true);
+
+  // 探针
+  const c3c2 = document.getElementById('c3m2c');
+  const ctx3b = c3c2.getContext('2d');
+  c3c2.onmousemove = function (e) {
+    ctx3b.putImageData(img3b, 0, 0);
+    const rect = c3c2.getBoundingClientRect();
+    const sx = (e.clientX - rect.left) / rect.width;
+    const sy = (e.clientY - rect.top) / rect.height;
+    const px = Math.floor(sx * W);
+    const py = Math.floor(sy * H);
+    if (px < 0 || px >= W || py < 0 || py >= H) {
+      document.getElementById('probe3bInfo').textContent = '';
+      return;
+    }
+    const mv = mask[py * W + px];
+    const hv = horiz[py * W + px];
+    const fv = final[py * W + px];
+
+    ctx3b.strokeStyle = '#58a6ff';
+    ctx3b.lineWidth = 1;
+    ctx3b.setLineDash([3, 2]);
+    ctx3b.beginPath(); ctx3b.moveTo(px, 0); ctx3b.lineTo(px, H); ctx3b.stroke();
+    ctx3b.beginPath(); ctx3b.moveTo(0, py); ctx3b.lineTo(W, py); ctx3b.stroke();
+    ctx3b.setLineDash([]);
+    ctx3b.fillStyle = '#58a6ff';
+    ctx3b.beginPath(); ctx3b.arc(px, py, 3, 0, Math.PI * 2); ctx3b.fill();
+
+    document.getElementById('probe3bInfo').innerHTML =
+      `<span style="color:var(--dim)">像素(${px},${py})</span>  ` +
+      `mask=<b style="color:var(--accent)">${mv}</b>  →  ` +
+      `水平模糊=<b style="color:var(--accent)">${hv.toFixed(4)}</b>  →  ` +
+      `垂直模糊=<b style="color:var(--green)">${fv.toFixed(4)}</b>`;
+  };
+  c3c2.onmouseleave = function () { ctx3b.putImageData(img3b, 0, 0); document.getElementById('probe3bInfo').textContent = ''; };
+}
+
+function draw1DVerification(blur) {
+  const cv = document.getElementById('c3v1');
+  const W = 360, H = 70;
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const sigma = blur / 3.0;
+  const kernel = gaussKernel1D(sigma);
+  const edge = Math.floor(W * 0.35);
+  const step = new Float32Array(W);
+  for (let i = 0; i < W; i++) step[i] = i < edge ? 1 : 0;
+  const convResult = convolve1D(step, kernel);
+
+  // 台阶
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let x = 0; x < W; x++) {
+    const y = (1 - step[x]) * (H - 14) + 7;
+    x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // 模糊结果 = CDF 曲线
+  ctx.strokeStyle = '#58a6ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = 0; x < W; x++) {
+    const y = (1 - convResult[x]) * (H - 14) + 7;
+    x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // 边缘线
+  ctx.strokeStyle = '#f85149';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.moveTo(edge, 0); ctx.lineTo(edge, H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 箭头和标注
+  ctx.fillStyle = '#8b949e';
+  ctx.font = '10px sans-serif';
+  ctx.fillText('台阶边缘', edge + 4, 14);
+  ctx.fillStyle = '#58a6ff';
+  ctx.fillText('这条蓝色曲线 = CDF', W * 0.55, 14);
+  // 箭头从蓝色曲线指向右边
+  if (blur > 0) {
+    const arrowX = edge + Math.floor(blur * 1.5);
+    const arrowY = (1 - convResult[Math.min(arrowX, W - 1)]) * (H - 14) + 7;
+    ctx.fillStyle = '#d2991d';
+    ctx.fillText('→', arrowX + 4, arrowY + 2);
+    ctx.fillText('这就是 CDF[d]', arrowX + 18, arrowY - 4);
+  }
+}
+
+function drawCDFCurve(blur) {
+  const cc = document.getElementById('c3c_cdf');
+  const W = 360, H = 70;
+  cc.width = W; cc.height = H;
+  const ctx = cc.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  const halfW = W / 2;
+  const range = blur * 2;
+
+  // 坐标轴
+  ctx.strokeStyle = '#30363d';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, H - 16); ctx.lineTo(W, H - 16); ctx.stroke(); // 横轴
+
+  // 零线
+  ctx.strokeStyle = '#f85149';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3,3]);
+  ctx.beginPath(); ctx.moveTo(halfW, 4); ctx.lineTo(halfW, H - 16); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#f85149';
+  ctx.font = '9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('d=0（边界）', halfW, H);
+
+  // −blur 和 +blur 标记
+  const negX = halfW - blur / (range) * W * 0.8;
+  const posX = halfW + blur / (range) * W * 0.8;
+  ctx.strokeStyle = '#58a6ff';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2,3]);
+  ctx.beginPath(); ctx.moveTo(negX, 4); ctx.lineTo(negX, H - 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(posX, 4); ctx.lineTo(posX, H - 16); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#58a6ff';
+  ctx.textAlign = 'center';
+  ctx.fillText('−blur', negX, H);
+  ctx.fillText('+blur', posX, H);
+
+  // 曲线
+  ctx.strokeStyle = '#3fb950';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  let first = true;
+  for (let px = 0; px < W; px++) {
+    const d = (px - halfW) / (W * 0.8) * range;
+    const alpha = cdfGauss(d, blur);
+    const py = (1 - alpha) * (H - 24) + 4;
+    if (first) { ctx.moveTo(px, py); first = false; }
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // 标注
+  ctx.fillStyle = '#3fb950';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('CDF 曲线', 4, 14);
+  ctx.fillStyle = '#d2991d';
+  ctx.fillText('← 查表：输入距离 d', halfW + 4, 14);
+  ctx.fillText('输出透明度 →', halfW + 4, H - 22);
+}
+
+/* ============ 事件绑定和初始化 ============ */
+document.getElementById('blur0').addEventListener('input', lesson0);
+document.getElementById('blurType0').addEventListener('change', lesson0);
+document.getElementById('probe0').addEventListener('input', lesson0);
+document.getElementById('blur1').addEventListener('input', lesson1);
+document.getElementById('boxW1').addEventListener('input', lesson1);
+document.getElementById('boxH1').addEventListener('input', lesson1);
+document.getElementById('bgColor1').addEventListener('input', lesson1);
+document.getElementById('shadowColor1').addEventListener('input', lesson1);
+document.getElementById('opacity1').addEventListener('input', lesson1);
+document.getElementById('blur1b').addEventListener('input', lesson1b);
+document.getElementById('boxW1b').addEventListener('input', lesson1b);
+document.getElementById('boxH1b').addEventListener('input', lesson1b);
+document.getElementById('bgColor1b').addEventListener('input', lesson1b);
+document.getElementById('shadowColor1b').addEventListener('input', lesson1b);
+document.getElementById('opacity1b').addEventListener('input', lesson1b);
+document.getElementById('spread').addEventListener('input', lesson2);
+document.getElementById('blur2').addEventListener('input', lesson2);
+document.getElementById('offX').addEventListener('input', lesson2);
+document.getElementById('offY').addEventListener('input', lesson2);
+document.getElementById('radius2').addEventListener('input', lesson2);
+document.getElementById('cr').addEventListener('input', lesson3);
+document.getElementById('cb').addEventListener('input', lesson3);
+document.getElementById('cboxW').addEventListener('input', lesson3);
+document.getElementById('cboxH').addEventListener('input', lesson3);
+document.getElementById('cr').addEventListener('input', lesson3b);
+document.getElementById('cb').addEventListener('input', lesson3b);
+document.getElementById('cboxW').addEventListener('input', lesson3b);
+document.getElementById('cboxH').addEventListener('input', lesson3b);
+
+/* ============ 毛玻璃演示 ============ */
+let fgPX = null, fgPY = null;        // 面板位置（null = 自动居中）
+let fgDragging = false, fgDragOX = 0, fgDragOY = 0;  // 拖拽状态
+
+function frostingDemo() {
+  const blur = parseInt(document.getElementById('fgBlur').value);
+  const opacity = parseInt(document.getElementById('fgOpacity').value) / 100;
+  const fgW = parseInt(document.getElementById('fgWidth').value);
+  const fgH = parseInt(document.getElementById('fgHeight').value);
+  const radius = parseInt(document.getElementById('fgRadius').value);
+  const glassColor = document.getElementById('fgColor').value;
+
+  document.getElementById('fgBlurVal').textContent = blur;
+  document.getElementById('fgOpacityVal').textContent = Math.round(opacity * 100) + '%';
+  document.getElementById('fgWidthVal').textContent = fgW;
+  document.getElementById('fgHeightVal').textContent = fgH;
+  document.getElementById('fgRadiusVal').textContent = radius;
+
+  const W = 340, H = 340;
+
+  // 面板位置：首次居中，之后保持用户拖拽的位置
+  if (fgPX === null) {
+    fgPX = Math.floor((W - fgW) / 2);
+    fgPY = Math.floor((H - fgH) / 2);
+  }
+  // 如果面板超出画布，clamp
+  const px = Math.max(-fgW + 20, Math.min(W - 20, fgPX));
+  const py = Math.max(-fgH + 20, Math.min(H - 20, fgPY));
+  fgPX = px; fgPY = py;
+  const maxR = Math.min(Math.min(fgW, fgH) / 2, radius);
+
+  // 用离屏 canvas 生成背景
+  const bgCV = document.createElement('canvas');
+  bgCV.width = W; bgCV.height = H;
+  const bgCtx = bgCV.getContext('2d');
+
+  // 背景渐变
+  const grad = bgCtx.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, '#1a1a2e');
+  grad.addColorStop(0.5, '#16213e');
+  grad.addColorStop(1, '#0f3460');
+  bgCtx.fillStyle = grad;
+  bgCtx.fillRect(0, 0, W, H);
+
+  // 彩色圆
+  const circles = [
+    { x: 60,  y: 80,  r: 45, c: '#e94560' },
+    { x: 280, y: 100, r: 35, c: '#f5a623' },
+    { x: 170, y: 280, r: 50, c: '#4ecdc4' },
+    { x: 50,  y: 240, r: 30, c: '#6c5ce7' },
+    { x: 300, y: 250, r: 40, c: '#2ecc71' },
+  ];
+  circles.forEach(cir => {
+    bgCtx.beginPath();
+    bgCtx.fillStyle = cir.c;
+    bgCtx.arc(cir.x, cir.y, cir.r, 0, Math.PI * 2);
+    bgCtx.fill();
+  });
+
+  // 白色文字
+  bgCtx.fillStyle = '#ffffffdd';
+  bgCtx.font = 'bold 36px Quicksand, Segoe UI, sans-serif';
+  bgCtx.fillText('Frosted', 30, 60);
+  bgCtx.font = 'bold 28px Quicksand, Segoe UI, sans-serif';
+  bgCtx.fillText('Glass', 30, 100);
+
+  // 小号文字
+  bgCtx.fillStyle = '#ffffff88';
+  bgCtx.font = '14px Segoe UI, sans-serif';
+  bgCtx.fillText('blur radius: ' + blur + 'px', 30, 130);
+
+  // 几何线条
+  bgCtx.strokeStyle = '#ffffff33';
+  bgCtx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    bgCtx.beginPath();
+    bgCtx.moveTo(200 + i * 30, 150);
+    bgCtx.lineTo(230 + i * 30, 200);
+    bgCtx.lineTo(170 + i * 30, 220);
+    bgCtx.stroke();
+  }
+
+  // 网格点
+  bgCtx.fillStyle = '#ffffff44';
+  for (let gx = 0; gx < W; gx += 17) {
+    for (let gy = 0; gy < H; gy += 17) {
+      bgCtx.fillRect(gx, gy, 2, 2);
+    }
+  }
+
+  const bgData = bgCtx.getImageData(0, 0, W, H);
+
+  // ① 渲染原始背景
+  const ca = document.getElementById('fg_a');
+  ca.width = W; ca.height = H;
+  ca.getContext('2d').putImageData(bgData, 0, 0);
+  // 画面板轮廓虚线
+  const cta = ca.getContext('2d');
+  cta.strokeStyle = '#f85149';
+  cta.lineWidth = 2;
+  cta.setLineDash([6, 3]);
+  if (maxR > 0) {
+    cta.beginPath();
+    cta.moveTo(px + maxR, py);
+    cta.lineTo(px + fgW - maxR, py);
+    cta.arcTo(px + fgW, py, px + fgW, py + maxR, maxR);
+    cta.lineTo(px + fgW, py + fgH - maxR);
+    cta.arcTo(px + fgW, py + fgH, px + fgW - maxR, py + fgH, maxR);
+    cta.lineTo(px + maxR, py + fgH);
+    cta.arcTo(px, py + fgH, px, py + fgH - maxR, maxR);
+    cta.lineTo(px, py + maxR);
+    cta.arcTo(px, py, px + maxR, py, maxR);
+    cta.closePath();
+    cta.stroke();
+  } else {
+    cta.strokeRect(px, py, fgW, fgH);
+  }
+  cta.setLineDash([]);
+
+  // 为模糊留 pad（边界处理需要扩展区域）
+  const sigma = blur / 3.0;
+  const kernel = gaussKernel1D(sigma);
+  const pad = Math.floor(kernel.length / 2);
+
+  // 提取面板区域的像素（含 padding）
+  const rx = Math.max(0, px - pad);
+  const ry = Math.max(0, py - pad);
+  const rw = Math.min(W - rx, fgW + pad * 2);
+  const rh = Math.min(H - ry, fgH + pad * 2);
+
+  // ② 提取像素块（R、G、B 三个通道各自存到独立缓冲区）
+  const chR = new Float32Array(rw * rh);
+  const chG = new Float32Array(rw * rh);
+  const chB = new Float32Array(rw * rh);
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      const srcIdx = ((ry + y) * W + (rx + x)) * 4;
+      const dstIdx = y * rw + x;
+      chR[dstIdx] = bgData.data[srcIdx];
+      chG[dstIdx] = bgData.data[srcIdx + 1];
+      chB[dstIdx] = bgData.data[srcIdx + 2];
+    }
+  }
+
+  // 可视化：显示提取的像素块
+  function renderBlock(canvasId, rBuf, gBuf, bBuf, w, h) {
+    const cnv = document.getElementById(canvasId);
+    cnv.width = w; cnv.height = h;
+    const ctx = cnv.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = (y * w + x) * 4;
+        const src = y * w + x;
+        img.data[idx]     = Math.min(255, Math.max(0, Math.round(rBuf[src])));
+        img.data[idx + 1] = Math.min(255, Math.max(0, Math.round(gBuf[src])));
+        img.data[idx + 2] = Math.min(255, Math.max(0, Math.round(bBuf[src])));
+        img.data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  renderBlock('fg_extract', chR, chG, chB, rw, rh);
+
+  // ③ 水平 1D 高斯卷积（逐行）
+  function horizConv(channelBuf, w, h, k) {
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const row = new Float32Array(w);
+      for (let x = 0; x < w; x++) row[x] = channelBuf[y * w + x];
+      const blurred = convolve1D(row, k);
+      for (let x = 0; x < w; x++) out[y * w + x] = blurred[x];
+    }
+    return out;
+  }
+  const horizR = horizConv(chR, rw, rh, kernel);
+  const horizG = horizConv(chG, rw, rh, kernel);
+  const horizB = horizConv(chB, rw, rh, kernel);
+
+  // 可视化：水平卷积后的中间结果
+  renderBlock('fg_horiz', horizR, horizG, horizB, rw, rh);
+
+  // ④ 垂直 1D 高斯卷积（在 ③ 的基础上逐列）= 最终模糊背景
+  function vertConv(horizBuf, w, h, k) {
+    const out = new Float32Array(w * h);
+    for (let x = 0; x < w; x++) {
+      const col = new Float32Array(h);
+      for (let y = 0; y < h; y++) col[y] = horizBuf[y * w + x];
+      const blurred = convolve1D(col, k);
+      for (let y = 0; y < h; y++) out[y * w + x] = blurred[y];
+    }
+    return out;
+  }
+  const blurR = vertConv(horizR, rw, rh, kernel);
+  const blurG = vertConv(horizG, rw, rh, kernel);
+  const blurB = vertConv(horizB, rw, rh, kernel);
+
+  // 可视化：垂直卷积后的完全模糊结果
+  renderBlock('fg_vert', blurR, blurG, blurB, rw, rh);
+
+  // 提取区域的偏移量
+  const offX = px - rx;
+  const offY = py - ry;
+
+  // ③ 渲染结果：背景 + 模糊面板 + 半透明玻璃色叠加
+  const cb = document.getElementById('fg_b');
+  cb.width = W; cb.height = H;
+  const ctb = cb.getContext('2d');
+  const outImg = ctb.createImageData(W, H);
+
+  // 先复制背景
+  for (let i = 0; i < bgData.data.length; i++) {
+    outImg.data[i] = bgData.data[i];
+  }
+
+  // 玻璃面板区域
+  const glassR = parseInt(glassColor.slice(1, 3), 16);
+  const glassG = parseInt(glassColor.slice(3, 5), 16);
+  const glassB = parseInt(glassColor.slice(5, 7), 16);
+  for (let gy = 0; gy < fgH; gy++) {
+    for (let gx = 0; gx < fgW; gx++) {
+      const ox = px + gx;
+      const oy = py + gy;
+      if (ox < 0 || ox >= W || oy < 0 || oy >= H) continue;
+
+      // 检查是否在圆角区域内（硬边界，毛玻璃本来就该这样）
+      let insideGlass = false;
+      if (maxR === 0) {
+        insideGlass = true;
+      } else {
+        const qx = Math.abs(gx - fgW / 2 + 0.5);
+        const qy = Math.abs(gy - fgH / 2 + 0.5);
+        const hw = fgW / 2 - maxR, hh = fgH / 2 - maxR;
+        const sdf = Math.min(Math.max(qx - hw, qy - hh), 0)
+          + Math.sqrt(Math.max(qx - hw, 0) ** 2 + Math.max(qy - hh, 0) ** 2) - maxR;
+        insideGlass = sdf <= 0.5;
+      }
+      if (!insideGlass) continue;
+
+      // 映射到提取的模糊缓冲区
+      const bx = gx + offX;
+      const by = gy + offY;
+      if (bx < 0 || bx >= rw || by < 0 || by >= rh) continue;
+
+      const idx = (oy * W + ox) * 4;
+      const bIdx = by * rw + bx;
+
+      // 模糊背景色
+      const br = Math.min(255, Math.max(0, Math.round(blurR[bIdx])));
+      const b_g = Math.min(255, Math.max(0, Math.round(blurG[bIdx])));
+      const bb = Math.min(255, Math.max(0, Math.round(blurB[bIdx])));
+
+      // 玻璃 = 模糊背景 * (1 - t) + 玻璃色 * t，其中 t = opacity * 0.3
+      const t = opacity * 0.3;
+      outImg.data[idx]     = Math.round(br * (1 - t) + glassR * t);
+      outImg.data[idx + 1] = Math.round(b_g * (1 - t) + glassG * t);
+      outImg.data[idx + 2] = Math.round(bb * (1 - t) + glassB * t);
+      outImg.data[idx + 3] = 255;
+    }
+  }
+
+  ctb.putImageData(outImg, 0, 0);
+
+  // 画面板边框
+  ctb.save();
+  ctb.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctb.lineWidth = 2;
+  if (maxR > 0) {
+    ctb.beginPath();
+    ctb.moveTo(px + maxR, py);
+    ctb.lineTo(px + fgW - maxR, py);
+    ctb.arcTo(px + fgW, py, px + fgW, py + maxR, maxR);
+    ctb.lineTo(px + fgW, py + fgH - maxR);
+    ctb.arcTo(px + fgW, py + fgH, px + fgW - maxR, py + fgH, maxR);
+    ctb.lineTo(px + maxR, py + fgH);
+    ctb.arcTo(px, py + fgH, px, py + fgH - maxR, maxR);
+    ctb.lineTo(px, py + maxR);
+    ctb.arcTo(px, py, px + maxR, py, maxR);
+    ctb.closePath();
+    ctb.stroke();
+  } else {
+    ctb.strokeRect(px, py, fgW, fgH);
+  }
+  ctb.restore();
+}
+
+document.getElementById('fgBlur').addEventListener('input', frostingDemo);
+document.getElementById('fgOpacity').addEventListener('input', frostingDemo);
+document.getElementById('fgColor').addEventListener('input', frostingDemo);
+document.getElementById('fgWidth').addEventListener('input', frostingDemo);
+document.getElementById('fgHeight').addEventListener('input', frostingDemo);
+document.getElementById('fgRadius').addEventListener('input', frostingDemo);
+
+// 毛玻璃面板拖拽
+(function() {
+  const canvas = document.getElementById('fg_b');
+  canvas.addEventListener('mousedown', function(e) {
+    const fgW = parseInt(document.getElementById('fgWidth').value);
+    const fgH = parseInt(document.getElementById('fgHeight').value);
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) / rect.width * 340;
+    const my = (e.clientY - rect.top) / rect.height * 340;
+    // 检查是否点在玻璃面板内
+    if (mx >= fgPX && mx < fgPX + fgW && my >= fgPY && my < fgPY + fgH) {
+      fgDragging = true;
+      fgDragOX = mx - fgPX;
+      fgDragOY = my - fgPY;
+      canvas.style.cursor = 'grabbing';
+      e.preventDefault();
+    }
+  });
+  window.addEventListener('mousemove', function(e) {
+    if (!fgDragging) return;
+    const fgW = parseInt(document.getElementById('fgWidth').value);
+    const fgH = parseInt(document.getElementById('fgHeight').value);
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) / rect.width * 340;
+    const my = (e.clientY - rect.top) / rect.height * 340;
+    fgPX = Math.round(mx - fgDragOX);
+    fgPY = Math.round(my - fgDragOY);
+    frostingDemo();
+  });
+  window.addEventListener('mouseup', function() {
+    if (fgDragging) {
+      fgDragging = false;
+      canvas.style.cursor = 'grab';
+    }
+  });
+  canvas.style.cursor = 'grab';
+})();
+
+lesson0(); lesson1(); lesson1b(); lesson2(); lesson3(); lesson3b(); frostingDemo();
+</script>
+</body>
+</html>

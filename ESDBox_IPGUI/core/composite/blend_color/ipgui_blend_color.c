@@ -615,6 +615,19 @@ ipgui_color_t ipgui_color_combine_opacity_and_premultiply(
     return res;
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+  #define MEMCPY2(d, s) __builtin_memcpy((d), (s), 2)
+  #define MEMCPY3(d, s) __builtin_memcpy((d), (s), 3)
+  #define MEMCPY4(d, s) __builtin_memcpy((d), (s), 4)
+#else
+__IPGUI_STATIC__ __IPGUI_INLINE__ void memcpy2(u8_t * d, const u8_t * s) { d[0] = s[0]; d[1] = s[1]; }
+__IPGUI_STATIC__ __IPGUI_INLINE__ void memcpy3(u8_t * d, const u8_t * s) { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; }
+__IPGUI_STATIC__ __IPGUI_INLINE__ void memcpy4(u8_t * d, const u8_t * s) { d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3]; }
+  #define MEMCPY2(d, s) memcpy2((d), (s))
+  #define MEMCPY3(d, s) memcpy3((d), (s))
+  #define MEMCPY4(d, s) memcpy4((d), (s))
+#endif
+
 __IPGUI_API__ void ipgui_fill_color(
     ipgui_surf_t * surf, 
     ipgui_aabb_t * clip,
@@ -669,14 +682,14 @@ __IPGUI_API__ void ipgui_fill_color(
 
             if (pix_size == 4) { /* rgba8888 bgra8888 argb8888 abgr8888 */
                 u32_t val;
-                ipgui_memcpy(&val, solid_pix, 4);
+                MEMCPY4(&val, solid_pix);
                 u32_t *p = (u32_t *)dest_cr_buf;
                 for (ipgui_coord_t i = 0; i < x_span; i++)
                     *p++ = val;
 
             } else if (pix_size == 2) { /* rgb565 bgr565 */
                 u16_t val;
-                ipgui_memcpy(&val, solid_pix, 2);
+                MEMCPY2(&val, solid_pix);
                 u16_t *p = (u16_t *)dest_cr_buf;
                 for (ipgui_coord_t i = 0; i < x_span; i++)
                     *p++ = val;
@@ -789,30 +802,139 @@ __IPGUI_API__ void ipgui_blend_color(
     if (!blend_fn) return;
 
     s32_t row_pix_off;
-    u8_t mask_val, mask_opacity_combined;
-    ipgui_color_t premult;
-    for (y = 0; y < y_span; y ++) {
-        row_pix_off = 0;
-        for (x = 0; x < x_span; x ++) {
-            mask_val = mask_row[x];
+    u8_t mask_last, mask_now;
 
-            if (mask_val > 2) {
-                /* mix mask and opacity */
-                mask_opacity_combined =
-                    (u8_t)(((u32_t)opacity * mask_val + 128) >> 8);
-                
-                premult = ipgui_color_combine_opacity_and_premultiply(
-                    &color, mask_opacity_combined);
+    ipgui_color_t combined = ipgui_color_combine_opacity(&color, opacity);
+     if (IPGUI_COLOR_A(combined) > 252) {
+          u8_t solid_pix[8];
 
-                if (IPGUI_COLOR_A(premult) > 2) {
+          solid_convert_func_t solid_conv_fn = solid_conv_table[surf->pix_fmt];
+          if (!solid_conv_fn) return;
+
+          u32_t fmt_size = solid_conv_fn(combined, solid_pix);
+          if ((fmt_size > sizeof(solid_pix)) || (fmt_size > pix_size)) {
+              ipgui_dbg_error("solid_pix buffer is not enough or pix_size is too small");
+              return;  /* 缓冲区不足或者格式太大，大于支持的像素大小 */
+          }
+
+          if (fmt_size == pix_size) {
+              ipgui_color_t premult;
+              u8_t mask_opa_comb;
+              int k;
+              int full_solid = (255 == IPGUI_COLOR_A(color)) && (255 == opacity);
+              if (full_solid) {
+                  /* 直写用预乘后的颜色, 与上一版 blend(premult) 结果对齐(差<=2) */
+                  ipgui_color_t pc = ipgui_color_combine_opacity_and_premultiply(&color, opacity);
+                  solid_conv_fn(pc, solid_pix);
+              }
+              for (y = 0; y < y_span; y ++) {
+                  u8_t * d = dest_cr_buf;
+                  mask_last = 0;
+                  x = 0;
+                  while (x < x_span) {
+                      /* mask32 优化: 一次读 4 个 mask 字节 */
+                      if (x + 4 <= x_span) {
+                          u32_t m32;
+                          MEMCPY4(&m32, mask_row + x);
+                          if (0 == m32) {             /* 4 个全透明, 整体跳过 */
+                              x += 4; d += 4 * pix_size; continue;
+                          }
+                          if (full_solid && (0xFFFFFFFFU == m32)) { /* 4 个全不透明, 直写 4 个 solid */
+                              for (k = 0; k < 4; k ++) {
+                                  if (4 == pix_size) MEMCPY4(d, solid_pix);
+                                  else if (2 == pix_size) MEMCPY2(d, solid_pix);
+                                  else { d[0]=solid_pix[0]; d[1]=solid_pix[1]; d[2]=solid_pix[2]; }
+                                  d += pix_size;
+                              }
+                              mask_last = 255;
+                              x += 4; continue;
+                          }
+                      }
+                      mask_now = mask_row[x];
+                      if (full_solid && (255 == mask_now)) {
+                          /* 全不透明: 直接写 solid */
+                          if (4 == pix_size) MEMCPY4(d, solid_pix);
+                          else if (2 == pix_size) MEMCPY2(d, solid_pix);
+                          else { d[0]=solid_pix[0]; d[1]=solid_pix[1]; d[2]=solid_pix[2]; }
+                      } else if (mask_now > 2) {
+                          if (mask_last != mask_now) {
+                              mask_opa_comb = (u8_t)(((u32_t)opacity * mask_now + 128) >> 8);
+                              premult = ipgui_color_combine_opacity_and_premultiply(&color, mask_opa_comb);
+                          }
+                          blend_fn(premult, d, blend_mode);
+                      }
+                      mask_last = mask_now;
+                      d += pix_size;
+                      x ++;
+                  }
+                  dest_cr_buf += stride;
+                  mask_row += mask_stride;
+              }
+          } else {
+              ipgui_color_t premult;
+              u8_t mask_opa_comb;
+              u32_t j;
+              int full_solid = (255 == IPGUI_COLOR_A(color)) && (255 == opacity);
+              if (full_solid) {
+                  /* 直写用预乘后的颜色, 与上一版 blend(premult) 结果对齐(差<=2) */
+                  ipgui_color_t pc = ipgui_color_combine_opacity_and_premultiply(&color, opacity);
+                  solid_conv_fn(pc, solid_pix);
+              }
+              for (y = 0; y < y_span; y ++) {
+                  u8_t * d = dest_cr_buf;
+                  mask_last = 0;
+                  x = 0;
+                  while (x < x_span) {
+                      if (x + 4 <= x_span) {
+                          u32_t m32;
+                          MEMCPY4(&m32, mask_row + x);
+                          if (0 == m32) { x += 4; d += 4 * pix_size; continue; }
+                      }
+                      mask_now = mask_row[x];
+                      if (full_solid && (255 == mask_now)) {
+                          for (j = 0; j < fmt_size; j ++) d[j] = solid_pix[j];
+                      } else if (mask_now > 2) {
+                          if (mask_last != mask_now) {
+                              mask_opa_comb = (u8_t)(((u32_t)opacity * mask_now + 128) >> 8);
+                              premult = ipgui_color_combine_opacity_and_premultiply(&color, mask_opa_comb);
+                          }
+                          blend_fn(premult, d, blend_mode);
+                      }
+                      mask_last = mask_now;
+                      d += pix_size;
+                      x ++;
+                  }
+                  dest_cr_buf += stride;
+                  mask_row += mask_stride;
+              }
+          }
+    } else {
+        ipgui_color_t premult;
+        u8_t mask_opa_comb;
+        for (y = 0; y < y_span; y ++) {
+            row_pix_off = 0;
+            mask_last = 0;
+            for (x = 0; x < x_span; x ++) {
+                mask_now = mask_row[x];
+
+                if (mask_now > 2) {
+                    if (mask_last != mask_now) {
+                        /* re-calculate premult color
+                        */
+                        mask_opa_comb =
+                            (u8_t)(((u32_t)opacity * mask_now + 128) >> 8);
+                    
+                        premult = ipgui_color_combine_opacity_and_premultiply(
+                            &color, mask_opa_comb);
+                    }
                     blend_fn(premult, &dest_cr_buf[row_pix_off], blend_mode);
                 }
+                mask_last = mask_now;
+                row_pix_off += pix_size;
             }
 
-            row_pix_off += pix_size;
+            dest_cr_buf += stride;
+            mask_row += mask_stride;
         }
-
-        dest_cr_buf += stride;
-        mask_row += mask_stride;
     }
 }
