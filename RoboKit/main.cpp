@@ -175,7 +175,7 @@ static void DrawLine(ipgui_surf_t* surf, ipgui_aabb_t* clip,
     style.paint.type = IPGUI_PAINT_COLOR;
     style.paint.src.color = color;
 
-    ipgui_draw_line_generic(surf, clip, &line, &style);
+    ipgui_draw_line(surf, clip, &line, &style);
 }
 
 /* ---------------- 控件渲染回调 ---------------- */
@@ -419,7 +419,7 @@ static void widget_render(ipgui_widget_t * widget, ipgui_widget_render_ctx_t * c
         ln.start = center;
         ln.end.x = (ipgui_coord_t)(LIDAR_CX + MAX_PIXEL_R * sinf(rad));
         ln.end.y = (ipgui_coord_t)(LIDAR_CY - MAX_PIXEL_R * cosf(rad));
-        ipgui_draw_line_classic(surf, NULL, &ln, &lineStyle);
+        ipgui_draw_line(surf, NULL, &ln, &lineStyle);
     }
 
     /* ---- grid：距离环（每 100px 一圈，用 ipgui_draw_arc 整圆绘制） ---- */

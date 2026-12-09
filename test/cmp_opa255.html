@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>opa255 · IPGUI vs LVGL 8.3.11（优化后）</title>
+<style>
+:root{--bg:#eef2f7;--panel:#fff;--ink:#1f2a37;--ink2:#3b4a5e;--mut:#63748a;--line:#d7e0eb;
+--brand:#2c5d99;--brandSoft:#e8eff8;--teal:#0f766e;--tealSoft:#e2f0ee;--amber:#a85b08;
+--amberSoft:#fdf1e2;--red:#b3261e;--redSoft:#fbeae8;--mono:"Cascadia Code","SF Mono",Consolas,monospace;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.7}
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px}
+.hero{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:26px 28px;
+box-shadow:0 3px 0 #dde5ee}
+.eyebrow{font-size:12px;letter-spacing:.14em;color:var(--brand);font-weight:800}
+h1{font-size:30px;line-height:1.35;margin:6px 0 8px;letter-spacing:-.01em}
+.lead{color:var(--ink2);max-width:880px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.card{background:#f7f9fc;border:1px solid #dbe4ef;border-radius:12px;padding:13px 15px}
+.card b{display:block;font-size:24px;line-height:1.25;font-weight:850}
+.card span{font-size:12.5px;color:var(--mut)}
+.card.hot b{color:var(--red)}.card.ok b{color:var(--teal)}.card.mid b{color:var(--amber)}
+h2{font-size:21px;margin:34px 0 12px;letter-spacing:-.01em}
+.sec{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px 22px;
+box-shadow:0 3px 0 #dde5ee}
+.sec p{color:var(--ink2);margin:8px 0}
+.sec ul{margin:8px 0 0 20px;color:var(--ink2)}
+.sec li{margin:6px 0}
+.k{font-family:var(--mono);background:#f1f5fa;border:1px solid #dbe4ef;border-radius:5px;padding:0 5px}
+.bad-t{color:var(--red);font-weight:750}.good-t{color:var(--teal);font-weight:750}
+.note{background:var(--amberSoft);border-left:4px solid var(--amber);border-radius:0 10px 10px 0;
+padding:10px 14px;color:#6b4413;margin:14px 0;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{padding:7px 8px;border-bottom:1px solid #e8eef6;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{position:sticky;top:0;background:#f5f8fc;font-size:12px;color:var(--mut);cursor:pointer;user-select:none}
+tbody tr:hover{background:#f8fbff}
+td.mono,th.mono{font-family:var(--mono)}
+.good{color:var(--teal);font-weight:700}.warn{color:var(--amber);font-weight:700}
+.bad{color:var(--red);font-weight:700}
+.tbl-wrap{max-height:560px;overflow:auto;border:1px solid #e2e9f2;border-radius:10px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--brandSoft);
+color:var(--brand);font-weight:700}
+.gallery{display:grid;grid-template-columns:1fr;gap:18px}
+figure{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+figure img{display:block;width:100%;height:auto;background:#fff}
+figcaption{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;font-size:13px;color:var(--ink)}
+figcaption .l{color:var(--mut)}
+.legend{display:flex;gap:14px;font-size:12.5px;color:var(--mut);margin:8px 0 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+code.block{display:block;background:#f7f9fc;border:1px dashed #c3d2e3;border-radius:8px;padding:10px 12px;
+font-family:var(--mono);font-size:12.5px;white-space:pre-wrap;color:#334155;margin:8px 0}
+.foot{margin-top:26px;color:var(--mut);font-size:12.5px;text-align:center}
+@media(max-width:760px){.cards{grid-template-columns:1fr 1fr}h1{font-size:24px}}
+</style></head><body><div class="wrap">
+
+<div class="hero">
+<div class="eyebrow">OPA255 · BGRA8888 · 800 × 480 · 优化后</div>
+<h1>IPGUI 画图 vs LVGL 8.3.11</h1>
+<p class="lead">给 <span class="k">ipgui_blend_color()</span> 的 mask 路径补回 <span class="k">mask==255 → 直接写纯色</span> 的快路径后，重跑 50 个图元。左边 IPGUI，右边 LVGL；颜色、差异像素、耗时全部重新采样。</p>
+<div class="cards">
+<div class="card ok"><b>7 / 7</b><span>纯色矩形：像素完全一致</span></div>
+<div class="card ok"><b>68,481 → 1,872</b><span>tri_150_150 差异像素（-97%）</span></div>
+<div class="card mid"><b>1.52×</b><span>三角形平均耗时倍数（gfx / LVGL）</span></div>
+<div class="card hot"><b>7.72×</b><span>剩余最慢：poly_hexagon</span></div>
+</div></div>
+
+<h2>优化结果</h2>
+<div class="sec">
+<ul>
+<li><b>颜色修好了</b>：满覆盖像素直接写 solid，三角形内部恢复为精确的 <span class="k">(255,64,32)</span>，不再随棋盘背景跳动；和 LVGL 完全一致。</li>
+<li><b>差异只剩 AA 边缘</b>：`tri_150_150` 差异像素 <b class="good-t">68,481 → 1,872</b>；`circle_r100` <b class="good-t">31,676 → 660</b>；`rrect_120x120_r60` <b class="good-t">11,460 → 412</b>；`line_w32_diag` <b class="good-t">22,575 → 1,678</b>。</li>
+<li><b>性能大幅回收</b>：三角形平均 <b class="good-t">7.5× → 1.52×</b>；圆最大 <b class="good-t">11.4× → 2.67×</b>；圆角最大 <b class="good-t">10.1× → 2.70×</b>。粗斜线从 2.34× 变成 <b class="good-t">0.52×</b>（比 LVGL 快）。</li>
+<li><b>fill 微基准</b>：mask 路径从比 LVGL fill 慢 38~43× 降到 <b class="good-t">1.7~4.5×</b>；`fill_color` 本身不变，仍然和 LVGL 持平或更快。</li>
+<li><b>剩余热点</b>：多边形还是 <b class="bad-t">5.2~7.7×</b>（走 ftgrays 扫描，不走 mask blend）；圆/圆环 <b>2.5~3.1×</b>；纯矩形、细斜线已经持平或更快。</li>
+</ul>
+<div class="note">一句话：<b>fill 一直没问题，问题在 mask blend</b>。补回满覆盖 solid 快路径后，颜色恢复精确，形状耗时回到 1.4~2.7×；剩下的差距主要来自“逐像素循环 + 整个 bbox 扫描”，以及多边形的 ftgrays 路径。</div>
+</div>
+<h2>三阶段：更新前 / 优化前 / 优化后</h2><div class="sec"><p>单位 µs，越小越快。“更新前”是 git HEAD 的旧 blend；“优化前”是更新了 blend 但还没有 solid 快路径；“优化后”是当前代码。</p>
+<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>图元</th><th>更新前</th><th>优化前</th><th>优化后</th><th>优化后 / 优化前</th><th>LVGL</th><th>优化后 / LVGL</th></tr></thead><tbody>
+<tr><td>tri_150_150</td><td class="mono">32.72</td><td class="mono">366.71</td><td class="mono">70.72</td><td class="mono good">0.19×</td><td class="mono">47.92</td><td class="mono warn">1.48×</td></tr>
+<tr><td>tri_200_100</td><td class="mono">30.57</td><td class="mono">330.16</td><td class="mono">64.45</td><td class="mono good">0.20×</td><td class="mono">45.25</td><td class="mono warn">1.42×</td></tr>
+<tr><td>circle_r100</td><td class="mono">33.14</td><td class="mono">177.79</td><td class="mono">40.31</td><td class="mono good">0.23×</td><td class="mono">15.95</td><td class="mono bad">2.53×</td></tr>
+<tr><td>rrect_120x120_r60</td><td class="mono">13.47</td><td class="mono">67.67</td><td class="mono">17.40</td><td class="mono good">0.26×</td><td class="mono">6.48</td><td class="mono bad">2.69×</td></tr>
+<tr><td>rect_400x300</td><td class="mono">14.55</td><td class="mono">12.29</td><td class="mono">11.62</td><td class="mono warn">0.95×</td><td class="mono">14.50</td><td class="mono good">0.80×</td></tr>
+<tr><td>line_1px_diag</td><td class="mono">17.11</td><td class="mono">19.07</td><td class="mono">15.64</td><td class="mono warn">0.82×</td><td class="mono">48.92</td><td class="mono good">0.32×</td></tr>
+<tr><td>poly_hexagon</td><td class="mono">372.40</td><td class="mono">368.17</td><td class="mono">375.09</td><td class="mono warn">1.02×</td><td class="mono">48.58</td><td class="mono bad">7.72×</td></tr>
+</tbody></table></div><div class="note">三角形、圆、圆角、粗线的优化后耗时只有优化前的 0.19~0.26 倍；纯矩形和多边形基本不变（它们本来就不走这条慢路径）。</div></div>
+<h2>fill 微基准（opa255）</h2><div class="sec"><p>只比较“把一块矩形填成同一个颜色”，5 轮平均，单位 µs。`gfx blend(mask=255)` 就是形状内部走的路径。</p>
+<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>尺寸</th><th>fill_color</th><th>blend mask 优化前</th><th>blend mask 优化后</th><th>优化后 / 优化前</th><th>LVGL fill</th><th>mask 后 / LVGL</th></tr></thead><tbody>
+<tr><td>16×16</td><td class="mono">0.063</td><td class="mono">1.267</td><td class="mono">0.179</td><td class="mono good">0.14×</td><td class="mono">0.105</td><td class="mono warn">1.70×</td></tr>
+<tr><td>64×64</td><td class="mono">0.543</td><td class="mono">19.985</td><td class="mono">2.324</td><td class="mono good">0.12×</td><td class="mono">0.517</td><td class="mono bad">4.50×</td></tr>
+<tr><td>200×100</td><td class="mono">2.543</td><td class="mono">97.947</td><td class="mono">9.124</td><td class="mono good">0.09×</td><td class="mono">2.572</td><td class="mono bad">3.55×</td></tr>
+<tr><td>400×300</td><td class="mono">11.760</td><td class="mono">588.337</td><td class="mono">52.636</td><td class="mono good">0.09×</td><td class="mono">14.597</td><td class="mono bad">3.61×</td></tr>
+<tr><td>800×480</td><td class="mono">33.291</td><td class="mono">1880.145</td><td class="mono">192.062</td><td class="mono good">0.10×</td><td class="mono">48.759</td><td class="mono bad">3.94×</td></tr>
+</tbody></table></div><div class="note">mask 路径本身快了 <b>7~12×</b>；但仍是逐像素循环，所以比“整行 memset”的 LVGL fill 慢 1.5~4.5×。`fill_color` 完全没变，大块仍然比 LVGL 快。</div><p style="font-size:13px;color:var(--mut)">数据：test/results_fill_opa255.csv；程序：test/fill_cmp.c。</p></div>
+<h2>像素差异：优化前 → 优化后</h2><div class="sec"><p>差异像素 = 任意 RGB 通道不同的像素数（总像素 384,000）。优化前整块内部都偏 1~4 级；优化后只剩 AA 边缘。</p>
+<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>图元</th><th>优化前差异像素</th><th>优化后差异像素</th><th>下降</th><th>优化后最大差</th></tr></thead><tbody>
+<tr><td>tri_150_150</td><td class="mono">68,481</td><td class="mono">1,872</td><td class="mono good">97.3%</td><td class="mono">185</td></tr>
+<tr><td>tri_200_100</td><td class="mono">60,901</td><td class="mono">1,699</td><td class="mono good">97.2%</td><td class="mono">185</td></tr>
+<tr><td>circle_r100</td><td class="mono">31,676</td><td class="mono">660</td><td class="mono good">97.9%</td><td class="mono">47</td></tr>
+<tr><td>rrect_120x120_r60</td><td class="mono">11,460</td><td class="mono">412</td><td class="mono good">96.4%</td><td class="mono">39</td></tr>
+<tr><td>line_w32_diag</td><td class="mono">22,575</td><td class="mono">1,678</td><td class="mono good">92.6%</td><td class="mono">185</td></tr>
+<tr><td>poly_hexagon</td><td class="mono">92,440</td><td class="mono">92,440</td><td class="mono warn">0.0%</td><td class="mono">185</td></tr>
+</tbody></table></div><div class="note">三角形/圆/圆角/线段都只剩边缘差异（AA 算法不同），最大差仍在边缘；`poly_hexagon` 没变，因为它走 ftgrays 的覆盖率扫描，不走 `ipgui_blend_color`。</div></div>
+<h2>逐像素差异（优化后，opa255）</h2><div class="sec"><p>50 个图元全表；点表头排序。</p>
+<div class="tbl-wrap"><table id="pt"><thead><tr><th data-k="case">图元</th><th data-k="cat">类别</th><th data-k="nd">差异像素</th><th data-k="nb">明显差异</th><th data-k="mx">最大差</th><th data-k="mean">平均差</th><th data-k="g">gfx µs</th><th data-k="l">LVGL µs</th><th data-k="ratio">倍数</th></tr></thead><tbody>
+<tr><td>rect_1x1</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">0.02</td><td class="mono">0.03</td><td class="mono good">0.67×</td></tr>
+<tr><td>rect_3x7</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">0.05</td><td class="mono">0.05</td><td class="mono good">1.00×</td></tr>
+<tr><td>rect_16x16</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">0.07</td><td class="mono">0.13</td><td class="mono good">0.54×</td></tr>
+<tr><td>rect_32x32</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">0.15</td><td class="mono">0.19</td><td class="mono good">0.79×</td></tr>
+<tr><td>rect_64x64</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">0.54</td><td class="mono">0.53</td><td class="mono good">1.02×</td></tr>
+<tr><td>rect_200x100</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">2.61</td><td class="mono">2.69</td><td class="mono good">0.97×</td></tr>
+<tr><td>rect_400x300</td><td><span class="tag">矩形</span></td><td class="mono">0</td><td class="mono">0</td><td class="mono">0</td><td class="mono">0.000</td><td class="mono">11.62</td><td class="mono">14.50</td><td class="mono good">0.80×</td></tr>
+<tr><td>rrect_64x64_r4</td><td><span class="tag">圆角矩形</span></td><td class="mono">20</td><td class="mono">20</td><td class="mono">33</td><td class="mono">0.001</td><td class="mono">0.97</td><td class="mono">0.79</td><td class="mono warn">1.23×</td></tr>
+<tr><td>rrect_64x64_r8</td><td><span class="tag">圆角矩形</span></td><td class="mono">52</td><td class="mono">52</td><td class="mono">40</td><td class="mono">0.001</td><td class="mono">1.39</td><td class="mono">1.02</td><td class="mono warn">1.36×</td></tr>
+<tr><td>rrect_100x50_r12</td><td><span class="tag">圆角矩形</span></td><td class="mono">92</td><td class="mono">92</td><td class="mono">31</td><td class="mono">0.002</td><td class="mono">2.03</td><td class="mono">1.54</td><td class="mono warn">1.32×</td></tr>
+<tr><td>rrect_200x100_r16</td><td><span class="tag">圆角矩形</span></td><td class="mono">108</td><td class="mono">108</td><td class="mono">42</td><td class="mono">0.003</td><td class="mono">4.73</td><td class="mono">4.58</td><td class="mono good">1.03×</td></tr>
+<tr><td>rrect_200x100_r24</td><td><span class="tag">圆角矩形</span></td><td class="mono">180</td><td class="mono">176</td><td class="mono">34</td><td class="mono">0.004</td><td class="mono">6.04</td><td class="mono">5.42</td><td class="mono warn">1.11×</td></tr>
+<tr><td>rrect_300x200_r32</td><td><span class="tag">圆角矩形</span></td><td class="mono">220</td><td class="mono">216</td><td class="mono">41</td><td class="mono">0.006</td><td class="mono">13.18</td><td class="mono">12.47</td><td class="mono warn">1.06×</td></tr>
+<tr><td>rrect_300x200_r64</td><td><span class="tag">圆角矩形</span></td><td class="mono">436</td><td class="mono">428</td><td class="mono">40</td><td class="mono">0.012</td><td class="mono">25.14</td><td class="mono">17.28</td><td class="mono warn">1.45×</td></tr>
+<tr><td>rrect_400x200_r80</td><td><span class="tag">圆角矩形</span></td><td class="mono">556</td><td class="mono">540</td><td class="mono">41</td><td class="mono">0.014</td><td class="mono">34.53</td><td class="mono">24.91</td><td class="mono warn">1.39×</td></tr>
+<tr><td>rrect_120x120_r60</td><td><span class="tag">圆角矩形</span></td><td class="mono">412</td><td class="mono">412</td><td class="mono">39</td><td class="mono">0.010</td><td class="mono">17.40</td><td class="mono">6.48</td><td class="mono bad">2.69×</td></tr>
+<tr><td>tri_400_80</td><td><span class="tag">三角形</span></td><td class="mono">721</td><td class="mono">721</td><td class="mono">62</td><td class="mono">0.026</td><td class="mono">17.26</td><td class="mono">9.47</td><td class="mono warn">1.82×</td></tr>
+<tr><td>tri_400_80b</td><td><span class="tag">三角形</span></td><td class="mono">1,134</td><td class="mono">1,120</td><td class="mono">145</td><td class="mono">0.080</td><td class="mono">44.48</td><td class="mono">29.99</td><td class="mono warn">1.48×</td></tr>
+<tr><td>tri_200_100</td><td><span class="tag">三角形</span></td><td class="mono">1,699</td><td class="mono">1,687</td><td class="mono">185</td><td class="mono">0.165</td><td class="mono">64.45</td><td class="mono">45.25</td><td class="mono warn">1.42×</td></tr>
+<tr><td>tri_100_380</td><td><span class="tag">三角形</span></td><td class="mono">1,447</td><td class="mono">1,435</td><td class="mono">139</td><td class="mono">0.096</td><td class="mono">60.77</td><td class="mono">42.00</td><td class="mono warn">1.45×</td></tr>
+<tr><td>tri_600_80</td><td><span class="tag">三角形</span></td><td class="mono">1,162</td><td class="mono">1,149</td><td class="mono">170</td><td class="mono">0.100</td><td class="mono">39.87</td><td class="mono">25.52</td><td class="mono warn">1.56×</td></tr>
+<tr><td>tri_150_150</td><td><span class="tag">三角形</span></td><td class="mono">1,872</td><td class="mono">1,863</td><td class="mono">185</td><td class="mono">0.169</td><td class="mono">70.72</td><td class="mono">47.92</td><td class="mono warn">1.48×</td></tr>
+<tr><td>tri_250_60</td><td><span class="tag">三角形</span></td><td class="mono">1,081</td><td class="mono">1,079</td><td class="mono">128</td><td class="mono">0.088</td><td class="mono">57.35</td><td class="mono">40.21</td><td class="mono warn">1.43×</td></tr>
+<tr><td>circle_r1</td><td><span class="tag">圆</span></td><td class="mono">4</td><td class="mono">4</td><td class="mono">26</td><td class="mono">0.000</td><td class="mono">0.19</td><td class="mono">0.09</td><td class="mono bad">2.11×</td></tr>
+<tr><td>circle_r2</td><td><span class="tag">圆</span></td><td class="mono">12</td><td class="mono">12</td><td class="mono">29</td><td class="mono">0.000</td><td class="mono">0.24</td><td class="mono">0.14</td><td class="mono warn">1.71×</td></tr>
+<tr><td>circle_r4</td><td><span class="tag">圆</span></td><td class="mono">20</td><td class="mono">20</td><td class="mono">38</td><td class="mono">0.001</td><td class="mono">0.34</td><td class="mono">0.25</td><td class="mono warn">1.36×</td></tr>
+<tr><td>circle_r8</td><td><span class="tag">圆</span></td><td class="mono">52</td><td class="mono">52</td><td class="mono">45</td><td class="mono">0.001</td><td class="mono">0.89</td><td class="mono">0.46</td><td class="mono warn">1.93×</td></tr>
+<tr><td>circle_r16</td><td><span class="tag">圆</span></td><td class="mono">108</td><td class="mono">108</td><td class="mono">42</td><td class="mono">0.003</td><td class="mono">2.15</td><td class="mono">1.04</td><td class="mono bad">2.07×</td></tr>
+<tr><td>circle_r32</td><td><span class="tag">圆</span></td><td class="mono">220</td><td class="mono">216</td><td class="mono">41</td><td class="mono">0.006</td><td class="mono">6.21</td><td class="mono">2.47</td><td class="mono bad">2.51×</td></tr>
+<tr><td>circle_r48</td><td><span class="tag">圆</span></td><td class="mono">340</td><td class="mono">332</td><td class="mono">36</td><td class="mono">0.008</td><td class="mono">12.29</td><td class="mono">4.61</td><td class="mono bad">2.67×</td></tr>
+<tr><td>circle_r64</td><td><span class="tag">圆</span></td><td class="mono">436</td><td class="mono">428</td><td class="mono">40</td><td class="mono">0.012</td><td class="mono">19.22</td><td class="mono">7.26</td><td class="mono bad">2.65×</td></tr>
+<tr><td>circle_r100</td><td><span class="tag">圆</span></td><td class="mono">660</td><td class="mono">648</td><td class="mono">47</td><td class="mono">0.018</td><td class="mono">40.31</td><td class="mono">15.95</td><td class="mono bad">2.53×</td></tr>
+<tr><td>ring_64_56</td><td><span class="tag">圆环</span></td><td class="mono">800</td><td class="mono">752</td><td class="mono">47</td><td class="mono">0.020</td><td class="mono">27.43</td><td class="mono">10.99</td><td class="mono bad">2.50×</td></tr>
+<tr><td>ring_64_48</td><td><span class="tag">圆环</span></td><td class="mono">760</td><td class="mono">716</td><td class="mono">47</td><td class="mono">0.019</td><td class="mono">28.66</td><td class="mono">10.71</td><td class="mono bad">2.68×</td></tr>
+<tr><td>ring_64_32</td><td><span class="tag">圆环</span></td><td class="mono">656</td><td class="mono">612</td><td class="mono">47</td><td class="mono">0.016</td><td class="mono">28.70</td><td class="mono">10.33</td><td class="mono bad">2.78×</td></tr>
+<tr><td>ring_100_90</td><td><span class="tag">圆环</span></td><td class="mono">1,232</td><td class="mono">1,136</td><td class="mono">47</td><td class="mono">0.031</td><td class="mono">56.59</td><td class="mono">19.90</td><td class="mono bad">2.84×</td></tr>
+<tr><td>ring_100_70</td><td><span class="tag">圆环</span></td><td class="mono">1,112</td><td class="mono">1,016</td><td class="mono">47</td><td class="mono">0.028</td><td class="mono">59.86</td><td class="mono">19.49</td><td class="mono bad">3.07×</td></tr>
+<tr><td>ring_32_24</td><td><span class="tag">圆环</span></td><td class="mono">400</td><td class="mono">364</td><td class="mono">37</td><td class="mono">0.010</td><td class="mono">8.16</td><td class="mono">4.42</td><td class="mono warn">1.85×</td></tr>
+<tr><td>ring_150_140</td><td><span class="tag">圆环</span></td><td class="mono">1,920</td><td class="mono">1,852</td><td class="mono">49</td><td class="mono">0.053</td><td class="mono">110.31</td><td class="mono">36.25</td><td class="mono bad">3.04×</td></tr>
+<tr><td>line_1px_h</td><td><span class="tag">线段</span></td><td class="mono">1</td><td class="mono">1</td><td class="mono">185</td><td class="mono">0.000</td><td class="mono">0.13</td><td class="mono">0.12</td><td class="mono warn">1.08×</td></tr>
+<tr><td>line_1px_v</td><td><span class="tag">线段</span></td><td class="mono">1</td><td class="mono">1</td><td class="mono">185</td><td class="mono">0.000</td><td class="mono">0.76</td><td class="mono">0.49</td><td class="mono warn">1.55×</td></tr>
+<tr><td>line_1px_diag</td><td><span class="tag">线段</span></td><td class="mono">2,107</td><td class="mono">2,107</td><td class="mono">185</td><td class="mono">0.224</td><td class="mono">15.64</td><td class="mono">48.92</td><td class="mono good">0.32×</td></tr>
+<tr><td>line_w2_diag</td><td><span class="tag">线段</span></td><td class="mono">2,179</td><td class="mono">2,147</td><td class="mono">185</td><td class="mono">0.241</td><td class="mono">15.38</td><td class="mono">51.52</td><td class="mono good">0.30×</td></tr>
+<tr><td>line_w8_diag</td><td><span class="tag">线段</span></td><td class="mono">2,200</td><td class="mono">2,171</td><td class="mono">185</td><td class="mono">0.181</td><td class="mono">21.21</td><td class="mono">51.16</td><td class="mono good">0.41×</td></tr>
+<tr><td>line_w32_diag</td><td><span class="tag">线段</span></td><td class="mono">1,678</td><td class="mono">1,651</td><td class="mono">185</td><td class="mono">0.117</td><td class="mono">28.65</td><td class="mono">59.01</td><td class="mono good">0.49×</td></tr>
+<tr><td>line_w8_h</td><td><span class="tag">线段</span></td><td class="mono">8</td><td class="mono">8</td><td class="mono">185</td><td class="mono">0.002</td><td class="mono">0.55</td><td class="mono">0.53</td><td class="mono good">1.04×</td></tr>
+<tr><td>line_w8_v</td><td><span class="tag">线段</span></td><td class="mono">8</td><td class="mono">8</td><td class="mono">185</td><td class="mono">0.002</td><td class="mono">0.84</td><td class="mono">1.09</td><td class="mono good">0.77×</td></tr>
+<tr><td>line_w16_round</td><td><span class="tag">线段</span></td><td class="mono">1,671</td><td class="mono">1,646</td><td class="mono">121</td><td class="mono">0.148</td><td class="mono">24.04</td><td class="mono">54.07</td><td class="mono good">0.44×</td></tr>
+<tr><td>poly_diamond</td><td><span class="tag">多边形</span></td><td class="mono">72,659</td><td class="mono">72,356</td><td class="mono">36</td><td class="mono">0.353</td><td class="mono">307.13</td><td class="mono">58.13</td><td class="mono bad">5.28×</td></tr>
+<tr><td>poly_hexagon</td><td><span class="tag">多边形</span></td><td class="mono">92,440</td><td class="mono">92,204</td><td class="mono">185</td><td class="mono">0.494</td><td class="mono">375.09</td><td class="mono">48.58</td><td class="mono bad">7.72×</td></tr>
+</tbody></table></div><p style="margin-top:10px;font-size:13px;color:var(--mut)">差异像素只剩边缘；内部已经是精确的 (255,64,32)。</p></div>
+<h2>逐图对比（左 IPGUI / 右 LVGL）</h2><div class="sec"><div class="legend"><span><i style="background:#2c5d99"></i>IPGUI</span><span><i style="background:#0f766e"></i>LVGL 8.3.11</span><span>中间黑线为分隔</span></div><div class="gallery" style="margin-top:12px">
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">矩形 <span style="font-weight:500;color:var(--mut);font-size:12.5px">7 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/01_rect_1x1.png" alt="rect_1x1"><figcaption><span>rect_1x1</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 0.67×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/02_rect_3x7.png" alt="rect_3x7"><figcaption><span>rect_3x7</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 1.00×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/03_rect_16x16.png" alt="rect_16x16"><figcaption><span>rect_16x16</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 0.54×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/04_rect_32x32.png" alt="rect_32x32"><figcaption><span>rect_32x32</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 0.79×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/05_rect_64x64.png" alt="rect_64x64"><figcaption><span>rect_64x64</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 1.02×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/06_rect_200x100.png" alt="rect_200x100"><figcaption><span>rect_200x100</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 0.97×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/07_rect_400x300.png" alt="rect_400x300"><figcaption><span>rect_400x300</span><span class="l">差异 0 px · 最大差 0 · gfx/LVGL 0.80×</span></figcaption></figure>
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">圆角矩形 <span style="font-weight:500;color:var(--mut);font-size:12.5px">9 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/08_rrect_64x64_r4.png" alt="rrect_64x64_r4"><figcaption><span>rrect_64x64_r4</span><span class="l">差异 20 px · 最大差 33 · gfx/LVGL 1.23×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/09_rrect_64x64_r8.png" alt="rrect_64x64_r8"><figcaption><span>rrect_64x64_r8</span><span class="l">差异 52 px · 最大差 40 · gfx/LVGL 1.36×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/10_rrect_100x50_r12.png" alt="rrect_100x50_r12"><figcaption><span>rrect_100x50_r12</span><span class="l">差异 92 px · 最大差 31 · gfx/LVGL 1.32×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/11_rrect_200x100_r16.png" alt="rrect_200x100_r16"><figcaption><span>rrect_200x100_r16</span><span class="l">差异 108 px · 最大差 42 · gfx/LVGL 1.03×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/12_rrect_200x100_r24.png" alt="rrect_200x100_r24"><figcaption><span>rrect_200x100_r24</span><span class="l">差异 180 px · 最大差 34 · gfx/LVGL 1.11×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/13_rrect_300x200_r32.png" alt="rrect_300x200_r32"><figcaption><span>rrect_300x200_r32</span><span class="l">差异 220 px · 最大差 41 · gfx/LVGL 1.06×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/14_rrect_300x200_r64.png" alt="rrect_300x200_r64"><figcaption><span>rrect_300x200_r64</span><span class="l">差异 436 px · 最大差 40 · gfx/LVGL 1.45×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/15_rrect_400x200_r80.png" alt="rrect_400x200_r80"><figcaption><span>rrect_400x200_r80</span><span class="l">差异 556 px · 最大差 41 · gfx/LVGL 1.39×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/16_rrect_120x120_r60.png" alt="rrect_120x120_r60"><figcaption><span>rrect_120x120_r60</span><span class="l">差异 412 px · 最大差 39 · gfx/LVGL 2.69×</span></figcaption></figure>
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">三角形 <span style="font-weight:500;color:var(--mut);font-size:12.5px">7 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/17_tri_400_80.png" alt="tri_400_80"><figcaption><span>tri_400_80</span><span class="l">差异 721 px · 最大差 62 · gfx/LVGL 1.82×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/18_tri_400_80b.png" alt="tri_400_80b"><figcaption><span>tri_400_80b</span><span class="l">差异 1,134 px · 最大差 145 · gfx/LVGL 1.48×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/19_tri_200_100.png" alt="tri_200_100"><figcaption><span>tri_200_100</span><span class="l">差异 1,699 px · 最大差 185 · gfx/LVGL 1.42×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/20_tri_100_380.png" alt="tri_100_380"><figcaption><span>tri_100_380</span><span class="l">差异 1,447 px · 最大差 139 · gfx/LVGL 1.45×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/21_tri_600_80.png" alt="tri_600_80"><figcaption><span>tri_600_80</span><span class="l">差异 1,162 px · 最大差 170 · gfx/LVGL 1.56×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/22_tri_150_150.png" alt="tri_150_150"><figcaption><span>tri_150_150</span><span class="l">差异 1,872 px · 最大差 185 · gfx/LVGL 1.48×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/23_tri_250_60.png" alt="tri_250_60"><figcaption><span>tri_250_60</span><span class="l">差异 1,081 px · 最大差 128 · gfx/LVGL 1.43×</span></figcaption></figure>
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">圆 <span style="font-weight:500;color:var(--mut);font-size:12.5px">9 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/24_circle_r1.png" alt="circle_r1"><figcaption><span>circle_r1</span><span class="l">差异 4 px · 最大差 26 · gfx/LVGL 2.11×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/25_circle_r2.png" alt="circle_r2"><figcaption><span>circle_r2</span><span class="l">差异 12 px · 最大差 29 · gfx/LVGL 1.71×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/26_circle_r4.png" alt="circle_r4"><figcaption><span>circle_r4</span><span class="l">差异 20 px · 最大差 38 · gfx/LVGL 1.36×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/27_circle_r8.png" alt="circle_r8"><figcaption><span>circle_r8</span><span class="l">差异 52 px · 最大差 45 · gfx/LVGL 1.93×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/28_circle_r16.png" alt="circle_r16"><figcaption><span>circle_r16</span><span class="l">差异 108 px · 最大差 42 · gfx/LVGL 2.07×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/29_circle_r32.png" alt="circle_r32"><figcaption><span>circle_r32</span><span class="l">差异 220 px · 最大差 41 · gfx/LVGL 2.51×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/30_circle_r48.png" alt="circle_r48"><figcaption><span>circle_r48</span><span class="l">差异 340 px · 最大差 36 · gfx/LVGL 2.67×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/31_circle_r64.png" alt="circle_r64"><figcaption><span>circle_r64</span><span class="l">差异 436 px · 最大差 40 · gfx/LVGL 2.65×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/32_circle_r100.png" alt="circle_r100"><figcaption><span>circle_r100</span><span class="l">差异 660 px · 最大差 47 · gfx/LVGL 2.53×</span></figcaption></figure>
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">圆环 <span style="font-weight:500;color:var(--mut);font-size:12.5px">7 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/33_ring_64_56.png" alt="ring_64_56"><figcaption><span>ring_64_56</span><span class="l">差异 800 px · 最大差 47 · gfx/LVGL 2.50×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/34_ring_64_48.png" alt="ring_64_48"><figcaption><span>ring_64_48</span><span class="l">差异 760 px · 最大差 47 · gfx/LVGL 2.68×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/35_ring_64_32.png" alt="ring_64_32"><figcaption><span>ring_64_32</span><span class="l">差异 656 px · 最大差 47 · gfx/LVGL 2.78×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/36_ring_100_90.png" alt="ring_100_90"><figcaption><span>ring_100_90</span><span class="l">差异 1,232 px · 最大差 47 · gfx/LVGL 2.84×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/37_ring_100_70.png" alt="ring_100_70"><figcaption><span>ring_100_70</span><span class="l">差异 1,112 px · 最大差 47 · gfx/LVGL 3.07×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/38_ring_32_24.png" alt="ring_32_24"><figcaption><span>ring_32_24</span><span class="l">差异 400 px · 最大差 37 · gfx/LVGL 1.85×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/39_ring_150_140.png" alt="ring_150_140"><figcaption><span>ring_150_140</span><span class="l">差异 1,920 px · 最大差 49 · gfx/LVGL 3.04×</span></figcaption></figure>
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">线段 <span style="font-weight:500;color:var(--mut);font-size:12.5px">9 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/40_line_1px_h.png" alt="line_1px_h"><figcaption><span>line_1px_h</span><span class="l">差异 1 px · 最大差 185 · gfx/LVGL 1.08×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/41_line_1px_v.png" alt="line_1px_v"><figcaption><span>line_1px_v</span><span class="l">差异 1 px · 最大差 185 · gfx/LVGL 1.55×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/42_line_1px_diag.png" alt="line_1px_diag"><figcaption><span>line_1px_diag</span><span class="l">差异 2,107 px · 最大差 185 · gfx/LVGL 0.32×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/43_line_w2_diag.png" alt="line_w2_diag"><figcaption><span>line_w2_diag</span><span class="l">差异 2,179 px · 最大差 185 · gfx/LVGL 0.30×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/44_line_w8_diag.png" alt="line_w8_diag"><figcaption><span>line_w8_diag</span><span class="l">差异 2,200 px · 最大差 185 · gfx/LVGL 0.41×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/45_line_w32_diag.png" alt="line_w32_diag"><figcaption><span>line_w32_diag</span><span class="l">差异 1,678 px · 最大差 185 · gfx/LVGL 0.49×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/46_line_w8_h.png" alt="line_w8_h"><figcaption><span>line_w8_h</span><span class="l">差异 8 px · 最大差 185 · gfx/LVGL 1.04×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/47_line_w8_v.png" alt="line_w8_v"><figcaption><span>line_w8_v</span><span class="l">差异 8 px · 最大差 185 · gfx/LVGL 0.77×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/48_line_w16_round.png" alt="line_w16_round"><figcaption><span>line_w16_round</span><span class="l">差异 1,671 px · 最大差 121 · gfx/LVGL 0.44×</span></figcaption></figure>
+<div style="font-weight:800;font-size:16px;margin:14px 0 2px">多边形 <span style="font-weight:500;color:var(--mut);font-size:12.5px">2 个</span></div>
+<figure><img loading="lazy" src="images/cmp_opa255/49_poly_diamond.png" alt="poly_diamond"><figcaption><span>poly_diamond</span><span class="l">差异 72,659 px · 最大差 36 · gfx/LVGL 5.28×</span></figcaption></figure>
+<figure><img loading="lazy" src="images/cmp_opa255/50_poly_hexagon.png" alt="poly_hexagon"><figcaption><span>poly_hexagon</span><span class="l">差异 92,440 px · 最大差 185 · gfx/LVGL 7.72×</span></figcaption></figure>
+</div></div>
+
+<h2>改了什么</h2>
+<div class="sec">
+<p>只改了 <span class="k">ipgui_blend_color()</span> 的 mask 分支：在循环外预转换纯色，循环内对 mask==255 直接写像素。</p>
+<code class="block">int solid_fast = (opacity == 255) &amp;&amp; (IPGUI_COLOR_A(color) == 255);
+u32_t solid_buf[2];
+u8_t *solid_pix = (u8_t *)solid_buf;
+if (solid_fast) {
+    solid_convert_func_t fn = solid_conv_table[surf-&gt;pix_fmt];
+    u32_t solid_size = fn ? fn(color, solid_pix) : 0;
+    if (solid_size != (u32_t)pix_size) solid_fast = 0;
+}
+
+/* 循环内 */
+if (solid_fast &amp;&amp; mask_val == 255) {
+    /* 4 字节写 u32，2 字节写 u16，3 字节逐字节 */
+    ...
+} else if (mask_val &gt; 2) {
+    /* 原来的 premultiply + blend_fn，边缘像素继续走 */
+}</code>
+<p>为什么这样就对了：满覆盖 + 满不透明时，结果就是前景色本身。旧路径要算 <span class="k">(255×255+128)&gt;&gt;8 = 254</span>，把满覆盖当成 254，背景漏 1 级；再过 <span class="k">g_inv_tbl[255]=255</span> 又掉 1 级。直接写 solid 后，这两步都跳过。</p>
+<p>没有动的部分：<span class="k">ipgui_fill_color()</span> 保持原样；mask&lt;255 的边缘像素仍然走原来的 blend，所以 AA 不受影响；ftgrays 多边形路径也没动（它仍是 5~7.7× 的剩余热点）。</p>
+<p style="font-size:13px;color:var(--mut)">源码：<span class="k">ESDBox_IPGUI/core/composite/blend_color/ipgui_blend_color.c</span> · `ipgui_blend_color()` mask 分支。</p>
+</div>
+</div>
+<p class="foot">方法：800×480，两边都是 32bpp BGRA8888（IPGUI: PIX_FMT_BGRA8888；LVGL: LV_COLOR_DEPTH=32、LV_COLOR_16_SWAP=0，lv_color_t = {B,G,R,A}），stride 3200B；棋盘背景，fg=#FF4020/alpha255，opa255；两边均 -O2；耗时 500 次 ×5 轮平均；差异只统计 RGB。<br>
+图片：test/images/cmp_opa255/；数据：test/results_pixel_opa255.csv、test/results.csv、test/results_fill_opa255.csv。</p>
+<script>
+document.querySelectorAll('#pt th').forEach(function (th) {
+  th.addEventListener('click', function () {
+    var k = th.dataset.k, tb = document.querySelector('#pt tbody');
+    var rows = Array.prototype.slice.call(tb.rows);
+    var dir = th.dataset.dir === 'asc' ? -1 : 1;
+    th.dataset.dir = dir === 1 ? 'asc' : 'desc';
+    var idx = th.cellIndex;
+    var num = ['nd', 'nb', 'mx', 'mean', 'g', 'l', 'ratio'].indexOf(k) >= 0;
+    rows.sort(function (a, b) {
+      var x = a.cells[idx].textContent, y = b.cells[idx].textContent;
+      if (num) {
+        return dir * (parseFloat(x.replace(/[^0-9.\-]/g, '')) - parseFloat(y.replace(/[^0-9.\-]/g, '')));
+      }
+      return dir * x.localeCompare(y);
+    });
+    rows.forEach(function (r) { tb.appendChild(r); });
+  });
+});
+</script>
+</body></html>

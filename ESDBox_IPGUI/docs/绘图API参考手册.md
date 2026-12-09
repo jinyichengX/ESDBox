@@ -17,7 +17,7 @@
   - [3.4 Paint](#types-paint)
 - [4. 图元](#primitives)
   - [4.1 像素 ipgui_draw_pixel](#api-pixel)
-  - [4.2 直线 ipgui_draw_line_generic](#api-line)
+  - [4.2 直线 ipgui_draw_line](#api-line)
     - [填充源：渐变与图像](#api-line-fill)
   - [4.3 三角形 ipgui_draw_triangle](#api-triangle)
     - [填充源：渐变与图像](#api-triangle-fill)
@@ -202,9 +202,9 @@ for (int i = 0; i < 60; i++)
 ---
 
 <a id="api-line"></a>
-### 4.2 直线 `ipgui_draw_line_generic`
+### 4.2 直线 `ipgui_draw_line`
 
-![ipgui_draw_line_generic](images/02-line.png)
+![ipgui_draw_line](images/02-line.png)
 
 ```c
 ipgui_line_t       ln;
@@ -227,7 +227,7 @@ for (int i = 0; i < 4; i++) {
     ln.end.x   = ln.start.x + 70;    /* 水平位移  70 */
     ln.end.y   = 120;                /* 垂直位移 -180 */
     st.width   = widths[i];
-    ipgui_draw_line_generic(&surf, NULL, &ln, &st);
+    ipgui_draw_line(&surf, NULL, &ln, &st);
 }
 
 /* 右：三条交叉斜线，只改 opacity，交叉处叠加变深 */
@@ -238,17 +238,17 @@ st.cap   = IPGUI_LINE_CAP_ROUND;
 st.opacity = 70;
 ln.start.x = 560; ln.start.y = 110;
 ln.end.x   = 900; ln.end.y   = 320;
-ipgui_draw_line_generic(&surf, NULL, &ln, &st);
+ipgui_draw_line(&surf, NULL, &ln, &st);
 
 st.opacity = 140;
 ln.start.x = 560; ln.start.y = 320;
 ln.end.x   = 900; ln.end.y   = 110;
-ipgui_draw_line_generic(&surf, NULL, &ln, &st);
+ipgui_draw_line(&surf, NULL, &ln, &st);
 
 st.opacity = 220;
 ln.start.x = 730; ln.start.y = 100;
 ln.end.x   = 730; ln.end.y   = 340;
-ipgui_draw_line_generic(&surf, NULL, &ln, &st);
+ipgui_draw_line(&surf, NULL, &ln, &st);
 ```
 
 | 字段 | 说明 |
@@ -263,7 +263,7 @@ ipgui_draw_line_generic(&surf, NULL, &ln, &st);
 <a id="api-line-fill"></a>
 #### 填充源：渐变与图像
 
-![ipgui_draw_line_generic 的四种填充](images/02b-line-fill.png)
+![ipgui_draw_line 的四种填充](images/02b-line-fill.png)
 
 `style.paint` 不限于纯色。同一根线画两次，只换 paint：
 
@@ -292,7 +292,7 @@ ipgui_liner_gradient_add_stop(&lg, &s1);
 st.paint.type = IPGUI_PAINT_GRADIENT;
 st.paint.src.grad_src.grad_type = IPGUI_GRADIENT_TYPE_LINEAR;
 st.paint.src.grad_src.grad.liner_grad = lg;
-ipgui_draw_line_generic(&surf, NULL, &ln, &st);
+ipgui_draw_line(&surf, NULL, &ln, &st);
 
 /* ② 图像填充：img_aabb 是这条线要覆盖的屏幕矩形 */
 ipgui_image_src_t isrc;
@@ -311,7 +311,7 @@ st.paint.type = IPGUI_PAINT_IMAGE;
 st.paint.src.image_src = isrc;
 
 ln.start.x += 240;  ln.end.x += 240;
-ipgui_draw_line_generic(&surf, NULL, &ln, &st);
+ipgui_draw_line(&surf, NULL, &ln, &st);
 ```
 
 径向 / 锥形只是把 `init` 换成 `ipgui_radial_gradient_init` / `ipgui_conic_gradient_init`，再把 `grad_type` 与 union 成员换成对应那个。

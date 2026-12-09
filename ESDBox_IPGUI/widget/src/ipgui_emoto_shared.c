@@ -105,7 +105,7 @@ static void tr_draw_line(
     style.opacity    = opacity;
     style.blend_mode = IPGUI_BLEND_NORMAL;
 
-    ipgui_draw_line_generic(surf, t_clip, &line, &style);
+    ipgui_draw_line(surf, t_clip, &line, &style);
 }
 
 static void tr_draw_arc(

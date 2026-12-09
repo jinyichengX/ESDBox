@@ -129,7 +129,7 @@ static void bw_cb_render(
             ln.start.y = (ipgui_coord_t)(cyf + p[i].y    * (float)side * sc);
             ln.end.x   = (ipgui_coord_t)(cx + p[i + 1].x * (float)side * sc);
             ln.end.y   = (ipgui_coord_t)(cyf + p[i + 1].y * (float)side * sc);
-            ipgui_draw_line_generic(s, (ipgui_aabb_t *)0, &ln, &st);
+            ipgui_draw_line(s, (ipgui_aabb_t *)0, &ln, &st);
         }
     }
 

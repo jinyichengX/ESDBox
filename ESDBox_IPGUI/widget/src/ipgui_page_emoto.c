@@ -260,7 +260,7 @@ static void draw_line(
     style.opacity    = opacity;
     style.blend_mode = IPGUI_BLEND_NORMAL;
 
-    ipgui_draw_line_generic(surf, (ipgui_aabb_t *)0, &line, &style);
+    ipgui_draw_line(surf, (ipgui_aabb_t *)0, &line, &style);
 }
 
 static void draw_arc(

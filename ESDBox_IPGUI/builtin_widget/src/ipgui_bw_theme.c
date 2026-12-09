@@ -225,7 +225,7 @@ void ipgui_bw_hairline(
     st.opacity         = opacity;
     st.blend_mode      = IPGUI_BLEND_NORMAL;
 
-    ipgui_draw_line_generic(surf, (ipgui_aabb_t *)0, &line, &st);
+    ipgui_draw_line(surf, (ipgui_aabb_t *)0, &line, &st);
 }
 
 /* ==========================================================================

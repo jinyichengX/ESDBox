@@ -63,7 +63,7 @@ void curve_render(struct ipgui_widget * widget, ipgui_widget_render_ctx_t * ctx)
         line.end.y   = (ipgui_coord_t)((float)widget->h / 2.0f
                        - (float)curve_buf[i1] * (float)widget->h / 200.0f);
 
-        ipgui_draw_line_generic(ctx->surf, (ipgui_aabb_t *)0, &line, &style);
+        ipgui_draw_line(ctx->surf, (ipgui_aabb_t *)0, &line, &style);
     }
 }
 

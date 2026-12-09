@@ -33,14 +33,8 @@ typedef struct {
     ipgui_blend_mode_t   blend_mode;
 }ipgui_line_style_t;
 
-extern __IPGUI_API__ void ipgui_draw_line_generic(       
+extern __IPGUI_API__ void ipgui_draw_line(       
     ipgui_surf_t       * surf,
-    ipgui_aabb_t       * clip,
-    ipgui_line_t       * line, 
-    ipgui_line_style_t * style);
-
-extern __IPGUI_API__ void ipgui_draw_line_classic(
-    ipgui_surf_t       * surf, 
     ipgui_aabb_t       * clip,
     ipgui_line_t       * line, 
     ipgui_line_style_t * style);

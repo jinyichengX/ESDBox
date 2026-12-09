@@ -572,15 +572,15 @@ ipgui_color_t ipgui_color_premultiply(ipgui_color_t * color)
 {
     ipgui_color_t res;
 
-	u8_t ca = color->a;
+	  u8_t ca = color->a;
     u8_t cr = (u8_t)(((u32_t)color->r * ca + 128) >> 8);
     u8_t cg = (u8_t)(((u32_t)color->g * ca + 128) >> 8);
     u8_t cb = (u8_t)(((u32_t)color->b * ca + 128) >> 8);
     
-	IPGUI_COLOR_SET_R(res, cr);
-	IPGUI_COLOR_SET_G(res, cg);
-	IPGUI_COLOR_SET_B(res, cb);
-	IPGUI_COLOR_SET_A(res, ca);
+    IPGUI_COLOR_SET_R(res, cr);
+    IPGUI_COLOR_SET_G(res, cg);
+    IPGUI_COLOR_SET_B(res, cb);
+    IPGUI_COLOR_SET_A(res, ca);
 
     return res;
 }
@@ -590,11 +590,11 @@ ipgui_color_t ipgui_color_combine_opacity(ipgui_color_t * color, u8_t opacity)
     ipgui_color_t res;
 
     IPGUI_COLOR_SET_R(res, color->r);
-	IPGUI_COLOR_SET_G(res, color->g);
-	IPGUI_COLOR_SET_B(res, color->b);
-	IPGUI_COLOR_SET_A(res, (u8_t)(((u32_t)color->a * opacity + 128) >> 8));
+    IPGUI_COLOR_SET_G(res, color->g);
+    IPGUI_COLOR_SET_B(res, color->b);
+    IPGUI_COLOR_SET_A(res, (u8_t)(((u32_t)color->a * opacity + 128) >> 8));
 
-	return res;
+	  return res;
 }
 
 ipgui_color_t ipgui_color_combine_opacity_and_premultiply(
@@ -602,76 +602,17 @@ ipgui_color_t ipgui_color_combine_opacity_and_premultiply(
 {
     ipgui_color_t res;
 
-	u8_t ca = (u8_t)(((u32_t)color->a * opacity + 128) >> 8);
+	  u8_t ca = (u8_t)(((u32_t)color->a * opacity + 128) >> 8);
     u8_t cr = (u8_t)(((u32_t)color->r * ca + 128) >> 8);
     u8_t cg = (u8_t)(((u32_t)color->g * ca + 128) >> 8);
     u8_t cb = (u8_t)(((u32_t)color->b * ca + 128) >> 8);
 
-	IPGUI_COLOR_SET_R(res, cr);
-	IPGUI_COLOR_SET_G(res, cg);
-	IPGUI_COLOR_SET_B(res, cb);
-	IPGUI_COLOR_SET_A(res, ca);
+    IPGUI_COLOR_SET_R(res, cr);
+    IPGUI_COLOR_SET_G(res, cg);
+    IPGUI_COLOR_SET_B(res, cb);
+    IPGUI_COLOR_SET_A(res, ca);
 
     return res;
-}
-
-/* 32 位像素的内联混合辅助，仅用于 BGRA8888 + 普通混合模式 */
-static int ipgui_blend_color_fast32(
-    ipgui_surf_t * surf,
-    ipgui_blend_mode_t blend_mode)
-{
-    return (surf->pix_size == 4) &&
-           (surf->pix_fmt == PIX_FMT_BGRA8888) &&
-           (blend_mode == IPGUI_BLEND_NORMAL);
-}
-
-/* 与 ipgui_builtin_premultiplied_color_blend_to_bgra8888 完全相同的算术，
- * 内联后省掉每像素一次函数指针调用 */
-static void ipgui_blend_color_px_bgra8888(ipgui_color_t color, u8_t * bgra8888)
-{
-    u32_t cr, alpha, r, g, b;
-
-    cr = *(u32_t *)bgra8888;
-
-#if IPGUI_ENDIAN_LITTLE == 1
-    b     =  cr        & 0xff;
-    g     = (cr >>  8) & 0xff;
-    r     = (cr >> 16) & 0xff;
-    alpha = (cr >> 24) & 0xff;
-#else
-    b     = (cr >> 24) & 0xff;
-    g     = (cr >> 16) & 0xff;
-    r     = (cr >>  8) & 0xff;
-    alpha =  cr        & 0xff;
-#endif
-
-    u32_t ialpha2 = 255 - IPGUI_COLOR_A(color);
-    u32_t alpha12 = 255 - (((255 - alpha) * ialpha2) >> 8);
-
-    u32_t r12 = ((r * alpha * ialpha2) >> 16) + IPGUI_COLOR_R(color);
-    u32_t g12 = ((g * alpha * ialpha2) >> 16) + IPGUI_COLOR_G(color);
-    u32_t b12 = ((b * alpha * ialpha2) >> 16) + IPGUI_COLOR_B(color);
-
-    r12 = (r12 * g_inv_tbl[alpha12]) >> 8;
-    g12 = (g12 * g_inv_tbl[alpha12]) >> 8;
-    b12 = (b12 * g_inv_tbl[alpha12]) >> 8;
-
-    if (r12 > 255) r12 = 255;
-    if (g12 > 255) g12 = 255;
-    if (b12 > 255) b12 = 255;
-
-#if IPGUI_ENDIAN_LITTLE == 1
-    cr = b12 | (g12 << 8) | (r12 << 16) | (alpha12 << 24);
-#else
-    cr = (b12 << 24) | (g12 << 16) | (r12 << 8) | alpha12;
-#endif
-    *(u32_t *)bgra8888 = cr;
-}
-
-static void ipgui_fill_row_solid32(u8_t * dst, ipgui_coord_t n, u32_t pattern)
-{
-    u32_t * p = (u32_t *)dst;
-    while (n -- > 0) * p ++ = pattern;
 }
 
 __IPGUI_API__ void ipgui_fill_color(
@@ -711,7 +652,6 @@ __IPGUI_API__ void ipgui_fill_color(
     ipgui_color_t combined = ipgui_color_combine_opacity(&color, opacity);
 
     if (IPGUI_COLOR_A(combined) > 252) {
-        s32_t row_pix_off;
         u8_t solid_pix[8];
 
         solid_convert_func_t solid_conv_fn = solid_conv_table[surf->pix_fmt];
@@ -724,44 +664,54 @@ __IPGUI_API__ void ipgui_fill_color(
         }
 
         if (fmt_size == pix_size) {
-            if ((pix_size == 4) && (surf->pix_fmt == PIX_FMT_BGRA8888)) {
-                u32_t pattern = 0;
-                __builtin_memcpy(&pattern, solid_pix, 4);
-                if (stride == x_span * pix_size) {
-                    ipgui_fill_row_solid32(dest_cr_buf, x_span * y_span, pattern);
-                } else {
-                    for (y = 0; y < y_span; y ++) {
-                        ipgui_fill_row_solid32(dest_cr_buf, x_span, pattern);
-                        dest_cr_buf += stride;
-                    }
-                }
-            } else {
-                /* fill first row first */
-                u8_t * first_row = dest_cr_buf;
-                row_pix_off = 0;
-                for (x = 0; x < x_span; x ++) {
-                    ipgui_memcpy(&dest_cr_buf[row_pix_off], solid_pix, pix_size);
-                    row_pix_off += pix_size;
-                }
+            /* fill first row first */
+            u8_t * first_row = dest_cr_buf;
 
-                /* copy first row to left rows */
-                for (y = 1; y < y_span; y ++) {
-                    dest_cr_buf += stride;
-                    ipgui_memcpy(dest_cr_buf, first_row, x_span * pix_size);
+            if (pix_size == 4) { /* rgba8888 bgra8888 argb8888 abgr8888 */
+                u32_t val;
+                ipgui_memcpy(&val, solid_pix, 4);
+                u32_t *p = (u32_t *)dest_cr_buf;
+                for (ipgui_coord_t i = 0; i < x_span; i++)
+                    *p++ = val;
+
+            } else if (pix_size == 2) { /* rgb565 bgr565 */
+                u16_t val;
+                ipgui_memcpy(&val, solid_pix, 2);
+                u16_t *p = (u16_t *)dest_cr_buf;
+                for (ipgui_coord_t i = 0; i < x_span; i++)
+                    *p++ = val;
+
+            } else if (pix_size == 3) { /* rgb888 bgr888 */
+                u8_t *p = dest_cr_buf;
+                for (ipgui_coord_t i = 0; i < x_span; i++) {
+                    p[0] = solid_pix[0];
+                    p[1] = solid_pix[1];
+                    p[2] = solid_pix[2];
+                    p += 3;
                 }
             }
-        } else {
+
+            /* copy first row to left rows */
+            for (y = 1; y < y_span; y ++) {
+                dest_cr_buf += stride;
+                ipgui_memcpy(dest_cr_buf, first_row, x_span * pix_size);
+            }
+        } else if (fmt_size < pix_size) {
             for (y = 0; y < y_span; y ++) {
-                /* solid color fill the current row */
-                row_pix_off = 0;
-                for (x = 0; x < x_span; x ++) {
-                    ipgui_memcpy(&dest_cr_buf[row_pix_off], solid_pix, fmt_size);
-                    row_pix_off += pix_size;
+                u8_t *p = dest_cr_buf;
+                for (ipgui_coord_t i = 0; i < x_span; i ++) {
+                    for (u32_t j = 0; j < fmt_size; j ++) {
+                        p[j] = solid_pix[j];
+                    }
+                    p += pix_size;
                 }
 
                 /* go to the next row */
                 dest_cr_buf += stride;
             }
+        } else { /* 实际上走不到这里，前面就已经过滤掉了 */
+            ipgui_dbg_error("err: fmt_size is larger than surf's pix_size!");
+            return;
         }
     } else {
         s32_t row_pix_off;
@@ -772,39 +722,16 @@ __IPGUI_API__ void ipgui_fill_color(
         /* premultiply color */
         combined = ipgui_color_premultiply(&combined);
 
-        if (ipgui_blend_color_fast32(surf, blend_mode)) {
-            u32_t last_bg = 0, last_out = 0;
-            int have_last = 0;
-
-            for (y = 0; y < y_span; y ++) {
-                u8_t * d = dest_cr_buf;
-                for (x = 0; x < x_span; x ++) {
-                    u32_t bg;
-                    bg = *(u32_t *)d;
-                    if (have_last && (bg == last_bg)) {
-                        *(u32_t *)d = last_out;
-                    } else {
-                        ipgui_blend_color_px_bgra8888(combined, d);
-                        last_bg = bg;
-                        last_out = *(u32_t *)d;
-                        have_last = 1;
-                    }
-                    d += pix_size;
-                }
-                dest_cr_buf += stride;
+        for (y = 0; y < y_span; y ++) {
+            /* blend the current row */
+            row_pix_off = 0;
+            for (x = 0; x < x_span; x ++) {
+                blend_fn(combined, &dest_cr_buf[row_pix_off], blend_mode);
+                row_pix_off += pix_size;
             }
-        } else {
-            for (y = 0; y < y_span; y ++) {
-                /* blend the current row */
-                row_pix_off = 0;
-                for (x = 0; x < x_span; x ++) {
-                    blend_fn(combined, &dest_cr_buf[row_pix_off], blend_mode);
-                    row_pix_off += pix_size;
-                }
 
-                /* go to the next row */
-                dest_cr_buf += stride;
-            }
+            /* go to the next row */
+            dest_cr_buf += stride;
         }
     }
 }
@@ -864,108 +791,25 @@ __IPGUI_API__ void ipgui_blend_color(
     s32_t row_pix_off;
     u8_t mask_val, mask_opacity_combined;
     ipgui_color_t premult;
-
-    int fast32 = ipgui_blend_color_fast32(surf, blend_mode);
-    int solid_ok = 0;
-    u32_t solid_word = 0;
-    if (fast32 && (255 == opacity) && (255 == IPGUI_COLOR_A(color))) {
-        u8_t solid_pix[8];
-        solid_convert_func_t solid_conv_fn = solid_conv_table[surf->pix_fmt];
-        if (solid_conv_fn) {
-            u32_t fs = solid_conv_fn(color, solid_pix);
-            if (4 == fs) {
-                __builtin_memcpy(&solid_word, solid_pix, 4);
-                solid_ok = 1;
-            }
-        }
-    }
-
-    /* mask == 255 的像素前景色恒定，预乘结果可以提到循环外；
-     * 再按背景色缓存上次结果，纯色区域直接复用 */
-    ipgui_color_t premult255;
-    int premult255_ok = 0;
-    u32_t last_bg255 = 0, last_out255 = 0;
-    int have_last255 = 0;
-    if (!solid_ok) {
-        premult255 = ipgui_color_combine_opacity_and_premultiply(&color, opacity);
-        premult255_ok = (IPGUI_COLOR_A(premult255) > 2);
-    }
-
     for (y = 0; y < y_span; y ++) {
-        if (fast32) {
-            u8_t * d = dest_cr_buf;
-            x = 0;
-            while (x < x_span) {
-                if (x + 4 <= x_span) {
-                    u32_t m32;
-                    __builtin_memcpy(&m32, mask_row + x, 4);
-                    if (0 == m32) {
-                        x += 4;
-                        d += 4 * pix_size;
-                        continue;
-                    }
-                    if ((0xFFFFFFFFU == m32) && solid_ok) {
-                        int k;
-                        for (k = 0; k < 4; k ++) {
-                            *(u32_t *)d = solid_word;
-                            d += pix_size;
-                        }
-                        x += 4;
-                        continue;
-                    }
+        row_pix_off = 0;
+        for (x = 0; x < x_span; x ++) {
+            mask_val = mask_row[x];
+
+            if (mask_val > 2) {
+                /* mix mask and opacity */
+                mask_opacity_combined =
+                    (u8_t)(((u32_t)opacity * mask_val + 128) >> 8);
+                
+                premult = ipgui_color_combine_opacity_and_premultiply(
+                    &color, mask_opacity_combined);
+
+                if (IPGUI_COLOR_A(premult) > 2) {
+                    blend_fn(premult, &dest_cr_buf[row_pix_off], blend_mode);
                 }
-
-                mask_val = mask_row[x];
-                if (255 == mask_val) {
-                    if (solid_ok) {
-                        *(u32_t *)d = solid_word;
-                    } else if (premult255_ok) {
-                        u32_t bg = *(u32_t *)d;
-                        if (have_last255 && (bg == last_bg255)) {
-                            *(u32_t *)d = last_out255;
-                        } else {
-                            ipgui_blend_color_px_bgra8888(premult255, d);
-                            last_bg255 = bg;
-                            last_out255 = *(u32_t *)d;
-                            have_last255 = 1;
-                        }
-                    }
-                } else if (mask_val > 2) {
-                    /* mix mask and opacity */
-                    mask_opacity_combined =
-                        (u8_t)(((u32_t)opacity * mask_val + 128) >> 8);
-
-                    premult = ipgui_color_combine_opacity_and_premultiply(
-                        &color, mask_opacity_combined);
-
-                    if (IPGUI_COLOR_A(premult) > 2) {
-                        ipgui_blend_color_px_bgra8888(premult, d);
-                    }
-                }
-
-                d += pix_size;
-                x ++;
             }
-        } else {
-            row_pix_off = 0;
-            for (x = 0; x < x_span; x ++) {
-                mask_val = mask_row[x];
 
-                if (mask_val > 2) {
-                    /* mix mask and opacity */
-                    mask_opacity_combined =
-                        (u8_t)(((u32_t)opacity * mask_val + 128) >> 8);
-
-                    premult = ipgui_color_combine_opacity_and_premultiply(
-                        &color, mask_opacity_combined);
-
-                    if (IPGUI_COLOR_A(premult) > 2) {
-                        blend_fn(premult, &dest_cr_buf[row_pix_off], blend_mode);
-                    }
-                }
-
-                row_pix_off += pix_size;
-            }
+            row_pix_off += pix_size;
         }
 
         dest_cr_buf += stride;
