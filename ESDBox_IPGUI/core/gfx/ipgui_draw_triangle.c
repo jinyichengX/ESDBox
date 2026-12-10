@@ -82,6 +82,16 @@ __IPGUI_STATIC__ void fill_mask_two_edges_line(
     ipgui_edge_halfplane_mask_line(left, sx, len, mask);
 }
 
+/* 估算一条边在水平方向上 mask>0(抗锯齿)的最大像素宽度, 用于窄带左右外扩 */
+__IPGUI_STATIC__ ipgui_coord_t ipgui_tri_aa_margin(ipgui_edge_param_t * p)
+{
+    if (p->flatten) {
+        if (p->delta_y <= 0) return 0x7FFF;   /* 近水平边退化: 保守取整行 */
+        return (ipgui_coord_t)((65536 + p->delta_y - 1) / p->delta_y) + 2;
+    }
+    return 2;
+}
+
 __IPGUI_API__ void ipgui_draw_triangle(
     ipgui_surf_t           * surf, 
     ipgui_aabb_t           * clip,
@@ -94,7 +104,13 @@ __IPGUI_API__ void ipgui_draw_triangle(
         return;
 
     if ((!p1) || (!p2) || (!p3)) return;
-    
+
+    /* 规避共点退化: 任意两点重合 => 零长度边 => 边缘参数初始化会除零 */
+    if ((p1->x == p2->x && p1->y == p2->y) ||
+        (p2->x == p3->x && p2->y == p3->y) ||
+        (p1->x == p3->x && p1->y == p3->y))
+        return;
+
     ipgui_aabb_t draw;
     if (clip) {
         if (0 != ipgui_aabb_overlap(&draw, clip, &surf->surf))
@@ -110,11 +126,10 @@ __IPGUI_API__ void ipgui_draw_triangle(
         return;
 
     /* alloc mask buffer */
-    ipgui_coord_t w, h;
+    ipgui_coord_t w;
     ipgui_coord_t res_h;
     w = ipgui_aabb_width (&draw);
-    h = ipgui_aabb_height(&draw);
-    u8_t * mask = ipgui_mask_buf_acquire(w, h, &res_h);
+    u8_t * mask = ipgui_mask_buf_acquire(w, 1, &res_h); 
     if ((!res_h) || (!mask)) {
         ipgui_dbg_error("error: triangle rasterization failed to acquire mask buffer\r\n");
         return;
@@ -149,15 +164,10 @@ __IPGUI_API__ void ipgui_draw_triangle(
         if (end_y< bottom_tri.end.y)
             bottom_tri.end.y = end_y;
 
-        ipgui_coord_t tri_h = ipgui_aabb_height(&bottom_tri);
         ipgui_edge_param_t e1 = ipgui_edge_param_init(pa[0]->x * 64, pa[0]->y * 64, pa[1]->x * 64, pa[1]->y * 64);
-        
-        ipgui_aabb_t mask_aabb;
-        mask_aabb.start.x = bottom_tri.start.x;
-        mask_aabb.end.x   = bottom_tri.end.x;
 
         ipgui_edge_halfplane_mask_dsc_t em1, em2;
-        ipgui_coord_t y = bottom_tri.start.y;
+        ipgui_coord_t y;
         ipgui_edge_halfplane_mask_dsc_t * e_left, * e_right;
         if (e_long_dir == EDGE_HALFPLANE_DIR_LEFT) {
             e_left  = &em2;
@@ -166,20 +176,27 @@ __IPGUI_API__ void ipgui_draw_triangle(
             e_left  = &em1; 
             e_right = &em2;
         }
-        while (tri_h > 0) {
-            ipgui_coord_t current_h = IPGUI_MIN(tri_h, res_h);
-            mask_aabb.start.y = y;
-            mask_aabb.end.y   = y + current_h - 1;
+        /* 抗锯齿外扩量只与边参数(flatten/delta_y)有关, 与行无关, 循环外算一次 */
+        ipgui_coord_t rmargin = ipgui_tri_aa_margin((e_long_dir == EDGE_HALFPLANE_DIR_LEFT) ? &e1 : &e_long);
+        ipgui_coord_t lmargin = ipgui_tri_aa_margin((e_long_dir == EDGE_HALFPLANE_DIR_LEFT) ? &e_long : &e1);
+        for (y = bottom_tri.start.y; y <= bottom_tri.end.y; y ++) {
+            ipgui_gen_edge_halfplane_mask_dsc(&em1, e_short_dir, &e1,     y);
+            ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
 
-            for (; y <= mask_aabb.end.y; y ++) {
-                ipgui_gen_edge_halfplane_mask_dsc(&em1, e_short_dir, &e1,     y);
-                ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
+            /* 窄带: 两条边 dsc 的 x_start 定span, 两端各按对应边的抗锯齿宽度外扩 */
+            ipgui_coord_t lox = e_right->x_start - rmargin;
+            ipgui_coord_t hix = e_left->x_start  + lmargin;
+            if (lox < bottom_tri.start.x) lox = bottom_tri.start.x;
+            if (hix > bottom_tri.end.x)   hix = bottom_tri.end.x;
+            if (lox > hix) continue;
 
-                u8_t * mask_buf = mask + w * (y - mask_aabb.start.y);
-                fill_mask_two_edges_line(mask_buf, mask_aabb.start.x, w, e_right, e_left);
-            }
-            ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
-            tri_h -= current_h;
+            ipgui_coord_t len = hix - lox + 1;
+            fill_mask_two_edges_line(mask, lox, len, e_right, e_left);
+
+            ipgui_aabb_t row_aabb;
+            row_aabb.start.x = lox; row_aabb.end.x = hix;
+            row_aabb.start.y = y;   row_aabb.end.y = y;
+            ipgui_blend(surf, (ipgui_aabb_t *)0, &row_aabb, &style->paint, style->opacity, mask, &row_aabb, style->blend_mode);
         }
     }
 
@@ -191,16 +208,10 @@ _ras_top_tri:
         if (start_y > top_tri.end.y) goto _ras_mid_line;
         if (start_y > top_tri.start.y) top_tri.start.y = start_y;
 
-        ipgui_coord_t tri_h = ipgui_aabb_height(&top_tri);
-        if (tri_h <= 0) goto _ras_mid_line;
-
         ipgui_edge_param_t e1 = ipgui_edge_param_init(pa[1]->x * 64, pa[1]->y * 64, pa[2]->x * 64, pa[2]->y * 64);
-        ipgui_aabb_t mask_aabb;
-        mask_aabb.start.x = top_tri.start.x;
-        mask_aabb.end.x   = top_tri.end.x;
 
         ipgui_edge_halfplane_mask_dsc_t em1, em2;
-        ipgui_coord_t y = top_tri.start.y;
+        ipgui_coord_t y;
         ipgui_edge_halfplane_mask_dsc_t * e_left, * e_right;
         if (e_long_dir == EDGE_HALFPLANE_DIR_LEFT) {
             e_left  = &em2;
@@ -209,20 +220,27 @@ _ras_top_tri:
             e_left  = &em1;
             e_right = &em2;
         }
-        while (tri_h > 0) {
-            ipgui_coord_t current_h = IPGUI_MIN(tri_h, res_h);
-            mask_aabb.start.y = y;
-            mask_aabb.end.y   = y + current_h - 1;
+        /* 抗锯齿外扩量只与边参数(flatten/delta_y)有关, 与行无关, 循环外算一次 */
+        ipgui_coord_t rmargin = ipgui_tri_aa_margin((e_long_dir == EDGE_HALFPLANE_DIR_LEFT) ? &e1 : &e_long);
+        ipgui_coord_t lmargin = ipgui_tri_aa_margin((e_long_dir == EDGE_HALFPLANE_DIR_LEFT) ? &e_long : &e1);
+        for (y = top_tri.start.y; y <= top_tri.end.y; y ++) {
+            ipgui_gen_edge_halfplane_mask_dsc(&em1, e_short_dir, &e1,     y);
+            ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
 
-            for (; y <= mask_aabb.end.y; y ++) {
-                ipgui_gen_edge_halfplane_mask_dsc(&em1, e_short_dir, &e1,     y);
-                ipgui_gen_edge_halfplane_mask_dsc(&em2, e_long_dir,  &e_long, y);
+            /* 窄带: 两条边 dsc 的 x_start 定span, 两端各按对应边的抗锯齿宽度外扩 */
+            ipgui_coord_t lox = e_right->x_start - rmargin;
+            ipgui_coord_t hix = e_left->x_start  + lmargin;
+            if (lox < top_tri.start.x) lox = top_tri.start.x;
+            if (hix > top_tri.end.x)   hix = top_tri.end.x;
+            if (lox > hix) continue;
 
-                u8_t * mask_buf = mask + w * (y - mask_aabb.start.y);
-                fill_mask_two_edges_line(mask_buf, mask_aabb.start.x, w, e_right, e_left);
-            }
-            ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
-            tri_h -= current_h;
+            ipgui_coord_t len = hix - lox + 1;
+            fill_mask_two_edges_line(mask, lox, len, e_right, e_left);
+
+            ipgui_aabb_t row_aabb;
+            row_aabb.start.x = lox; row_aabb.end.x = hix;
+            row_aabb.start.y = y;   row_aabb.end.y = y;
+            ipgui_blend(surf, (ipgui_aabb_t *)0, &row_aabb, &style->paint, style->opacity, mask, &row_aabb, style->blend_mode);
         }
     }
 
@@ -254,7 +272,4 @@ _ras_mid_line:
         }
         ipgui_blend(surf, (ipgui_aabb_t *)0, &mask_aabb, &style->paint, style->opacity, mask, &mask_aabb, style->blend_mode);
     }
-
-_ras_done:
-    ipgui_mask_buf_free(mask);
 }

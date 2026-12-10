@@ -150,7 +150,7 @@ int main(int argc, char ** argv)
     }
 
     /* 整屏 PFB：演示阶段先保证效果，产品化可换成 20~40 行切片 */
-    pfb_buf = (u8_t *)malloc((size_t)DEMO_W * DEMO_H * 4 + 64);
+    pfb_buf = (u8_t *)malloc((size_t)DEMO_W * DEMO_H * 4+ 64);
     if (!pfb_buf) {
         printf("pfb alloc failed\n");
         return 1;

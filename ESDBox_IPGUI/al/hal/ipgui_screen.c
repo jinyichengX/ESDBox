@@ -362,6 +362,7 @@ __IPGUI_STATIC__ void ipgui_screen_fps(ipgui_scr_t * scr)
         scr->frame_cnt = 0;
         scr->frame_cnt_start_tick = now;
     }
+    ipgui_dbg_info("fps: %d\r\n", scr->fps);
 }
 #endif
 
@@ -382,9 +383,6 @@ __IPGUI_API__ void ipgui_screen_render(ipgui_scr_t * scr)
 
     /* check if the screen have dirty region */
     if (scr->dirty.pool_num == 0) {
-#if IPGUI_FPS_MONITOR_ON == 1 /* 依然计算FPS */
-    ipgui_screen_fps(scr);
-#endif
       return;
     }
 
