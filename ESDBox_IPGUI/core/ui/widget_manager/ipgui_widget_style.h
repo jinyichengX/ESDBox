@@ -4,7 +4,7 @@
 // #include "ipgui_types.h"
 // #include "ipgui_box_ras.h"
 // #include "ipgui_draw_builtin_font.h"
-// #include "ipgui_image_ras.h"
+// #include "ipgui_draw_image.h"
 
 // #ifdef __cplusplus
 // extern "C" {
@@ -381,12 +381,12 @@
 
 // #endif /* IPGUI_STYLE_H */
 
-typedef enum {
-    /* line style */
-    ipgui_style_line_width,
-    ipgui_style_line_opacity,
-    ipgui_style_line_color,
-    ipgui_style_line_cap,
-    ipgui_style_line_gradient_color,
+// // typedef enum {
+// //     /* line style */
+// //     ipgui_style_line_width,
+// //     ipgui_style_line_opacity,
+// //     ipgui_style_line_color,
+// //     ipgui_style_line_cap,
+// //     ipgui_style_line_gradient_color,
 
-};
+// // };

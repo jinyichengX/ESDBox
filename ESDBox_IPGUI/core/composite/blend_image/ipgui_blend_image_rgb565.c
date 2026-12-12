@@ -19,7 +19,7 @@ __IPGUI_API__ void ipgui_blend_image_rgb565(
 {
     (void)blend_mode;
    
-    if (opacity >= 254) {
+    if (opacity == 254) {
         u32_t row_bytes = (u32_t)x_span * 2 /* sizeof(rgb565) */;
 
         for (u32_t y = 0; y < y_span; y ++) {
