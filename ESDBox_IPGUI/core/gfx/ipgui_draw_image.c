@@ -157,7 +157,18 @@ __IPGUI_STATIC__ __IPGUI_INLINE__ u8_t * image_pixmap_get(ipgui_image_data_t * i
     return img_data->pixmap + (img_data->stride * y) + img_data->px_size * x;
 }
 
-/* 像素格式对应的最小每像素字节数，非法格式返回 0 */
+__IPGUI_STATIC__ __IPGUI_INLINE__ void fast_copy_px(u8_t * d, const u8_t * s, u32_t n)
+{
+#if defined(__GNUC__) || defined(__clang__)
+    if (n == 4)      __builtin_memcpy(d, s, 4);
+    else if (n == 3) __builtin_memcpy(d, s, 3);
+    else if (n == 2) __builtin_memcpy(d, s, 2);
+    else             __builtin_memcpy(d, s, n);
+#else
+    ipgui_memcpy(d, s, n);
+#endif
+}
+
 __IPGUI_STATIC__ u8_t image_fmt_px_size(ipgui_image_format_t fmt)
 {
     switch (fmt) {
@@ -367,7 +378,7 @@ __IPGUI_API__ void ipgui_draw_image(
                     /* get src color */
                     cr_a = image_pixmap_get(img_data, temp_x, temp_y); /* the top left point */
                     /* write to pixel buffer */
-                    ipgui_memcpy(pixmap + idx * px_sz, cr_a, px_sz);
+                    fast_copy_px(pixmap + idx * px_sz, cr_a, px_sz);
                 } else if (IPGUI_IMAGE_QUALITY_MEDIUM == quality) { /* 最近邻插值 */
                     hd = xo & (~IPGUI_FIXED_MASK);
                     vd = yo & (~IPGUI_FIXED_MASK);
@@ -385,7 +396,7 @@ __IPGUI_API__ void ipgui_draw_image(
 
                     if ((hd >= 128) && (temp_x + 1 < src_w)) temp_x ++;
                     if ((vd >= 128) && (temp_y + 1 < src_h)) temp_y ++;
-                    ipgui_memcpy(pixmap + idx * px_sz, 
+                    fast_copy_px(pixmap + idx * px_sz, 
                         image_pixmap_get(img_data, temp_x, temp_y), 
                         px_sz);
                 } else { /* 双线性插值 */
@@ -414,7 +425,7 @@ __IPGUI_API__ void ipgui_draw_image(
                     /* lerp */
                     g_pix_lerp[img_data->fmt].bilinear(cr_a, cr_b, cr_c, cr_d, (u8_t)hd, (u8_t)vd, cr);
                     /* write to pixel buffer */
-                    ipgui_memcpy(pixmap + idx * px_sz, cr, px_sz);
+                    fast_copy_px(pixmap + idx * px_sz, cr, px_sz);
                 }
 
                 mask_buf[idx++] = 255;
@@ -486,7 +497,7 @@ __IPGUI_API__ void ipgui_draw_image(
                 g_pix_lerp[img_data->fmt].linear(cr_a, cr_b, (u8_t)d, cr);
 
                 /* write to pixel buffer */
-                ipgui_memcpy(pixmap + idx * px_sz, cr, px_sz);
+                fast_copy_px(pixmap + idx * px_sz, cr, px_sz);
 
                 mask_buf[idx++] = (u8_t)alpha;
             }
@@ -702,13 +713,13 @@ __IPGUI_API__ void ipgui_draw_image_tiled(
 
             if (IPGUI_IMAGE_QUALITY_LOW == quality) { /* 点采样 */
                 cr_a = image_pixmap_get(img_data, temp_x, temp_y);
-                ipgui_memcpy(pixmap + idx * px_sz, cr_a, px_sz);
+                fast_copy_px(pixmap + idx * px_sz, cr_a, px_sz);
             } else if (IPGUI_IMAGE_QUALITY_MEDIUM == quality) { /* 最近邻插值 */
                 ipgui_coord_t nx = temp_x, ny = temp_y;
                 if (hd >= 128) nx = temp_x1;   /* 四舍五入，右边界回绕 */
                 if (vd >= 128) ny = temp_y1;   /* 四舍五入，下边界回绕 */
                 cr_a = image_pixmap_get(img_data, nx, ny);
-                ipgui_memcpy(pixmap + idx * px_sz, cr_a, px_sz);
+                fast_copy_px(pixmap + idx * px_sz, cr_a, px_sz);
             } else { /* 双线性插值 */
                 cr_a = image_pixmap_get(img_data, temp_x,  temp_y);
                 cr_b = image_pixmap_get(img_data, temp_x1, temp_y);
@@ -717,7 +728,7 @@ __IPGUI_API__ void ipgui_draw_image_tiled(
                 /* lerp */
                 g_pix_lerp[img_data->fmt].bilinear(cr_a, cr_b, cr_c, cr_d, (u8_t)hd, (u8_t)vd, cr);
                 /* write to pixel buffer */
-                ipgui_memcpy(pixmap + idx * px_sz, cr, px_sz);
+                fast_copy_px(pixmap + idx * px_sz, cr, px_sz);
             }
 
             idx ++;

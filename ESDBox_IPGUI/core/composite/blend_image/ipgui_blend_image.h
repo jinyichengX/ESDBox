@@ -49,11 +49,11 @@ typedef enum {
 
 /* image src是image_data进行定位后的图像数据，可以是一张完整图像的子图 */
 typedef struct {
-    ipgui_aabb_t      * img_aabb;   /* 图像包围盒，包围盒必须与图像大小一致！ */
-    u32_t               stride;     /* 图像行跨度（单位：字节） */   
-    u8_t              * buf;        /* 图像数据 */
+    ipgui_aabb_t      *  img_aabb;   /* 图像包围盒，包围盒必须与图像大小一致！ */
+    u32_t                stride;     /* 图像行跨度（单位：字节） */   
+    u8_t              *  buf;        /* 图像数据 */
     ipgui_image_format_t img_pxfmt;  /* 图像像素格式 */
-    u8_t                px_size;    /* 每像素大小（单位：字节），必须大于等于像素格式对应的字节数 */
+    u8_t                 px_size;    /* 每像素大小（单位：字节），必须大于等于像素格式对应的字节数 */
 }ipgui_image_src_t;
 
 /* image data是一张图像的格式/像素信息，不包含定位信息，可以是一张完整图像的子图 */
@@ -95,6 +95,55 @@ extern __IPGUI_API__ void ipgui_blend_image_v2(
     u8_t              * mask,       /* 蒙版 */
     ipgui_aabb_t      * mask_aabb,  /* 蒙版区域，必须大于等于dest围盒*/
     ipgui_blend_mode_t  blend_mode);
+
+/* 同格式快速路径：源图格式与目标屏格式一致时，按行直接混合 */
+extern __IPGUI_API__ void ipgui_blend_image_rgb565(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_bgr565(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_rgb888(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_bgr888(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_argb8888(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_abgr8888(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_rgba8888(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
+
+extern __IPGUI_API__ void ipgui_blend_image_bgra8888(
+    ipgui_coord_t dest_stride, ipgui_coord_t img_stride,
+    ipgui_coord_t x_span, ipgui_coord_t y_span,
+    u8_t * dest_cr_buf, u8_t * img_buf,
+    u8_t opacity, ipgui_blend_mode_t blend_mode);
 
 #ifdef __cplusplus
 }

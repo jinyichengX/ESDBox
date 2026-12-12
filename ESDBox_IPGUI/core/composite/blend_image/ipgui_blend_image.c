@@ -1901,6 +1901,22 @@ static const img_px_blend_func_t img_blend_table[IPGUI_IMG_FMT_MAX][PIX_FMT_MAX]
     },
 };
 
+/* 图片格式 -> LCD 格式；L8/LA88 没有直出格式 */
+static s32_t img_fmt_to_pix_fmt(ipgui_image_format_t f)
+{
+    switch (f) {
+    case IPGUI_IMG_FMT_RGB565:   return PIX_FMT_RGB565;
+    case IPGUI_IMG_FMT_BGR565:   return PIX_FMT_BGR565;
+    case IPGUI_IMG_FMT_RGB888:   return PIX_FMT_RGB888;
+    case IPGUI_IMG_FMT_BGR888:   return PIX_FMT_BGR888;
+    case IPGUI_IMG_FMT_ARGB8888: return PIX_FMT_ARGB8888;
+    case IPGUI_IMG_FMT_ABGR8888: return PIX_FMT_ABGR8888;
+    case IPGUI_IMG_FMT_RGBA8888: return PIX_FMT_RGBA8888;
+    case IPGUI_IMG_FMT_BGRA8888: return PIX_FMT_BGRA8888;
+    default:                     return -1;
+    }
+}
+
 /* 这个接口已经接近完美了，但是像素格式为A8或者I8时怎么处理？ 
  * A8：不会作为图片格式，而是形状（掩码）格式，所以这个接口根本不需要支持A8
  *     用ipgui_blend_color可以胜任，但是不灵活只能是连续的A8数据
@@ -1992,6 +2008,36 @@ __IPGUI_API__ void ipgui_blend_image_v1(
             mask_row    += mask_stride;
         }
     } else {
+        s32_t src_pf = img_fmt_to_pix_fmt(img_src->img_pxfmt);
+        if ((src_pf == (s32_t)surf->pix_fmt) && (img_src->px_size == dest_pix_size)) {
+            switch (surf->pix_fmt) {
+            case PIX_FMT_RGB565:  ipgui_blend_image_rgb565(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_BGR565:   ipgui_blend_image_bgr565(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_RGB888:   ipgui_blend_image_rgb888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_BGR888:   ipgui_blend_image_bgr888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_ARGB8888: ipgui_blend_image_argb8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_ABGR8888: ipgui_blend_image_abgr8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_RGBA8888: ipgui_blend_image_rgba8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_BGRA8888: ipgui_blend_image_bgra8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            default: break;
+            }
+        }
         for (y = 0; y < y_span; y ++) {
             dest_row_pix_off = 0;
             img_row_pix_off  = 0;
@@ -2099,6 +2145,36 @@ __IPGUI_API__ void ipgui_blend_image_v2(
             mask_row    += mask_stride;
         }
     } else {
+        s32_t src_pf = img_fmt_to_pix_fmt(img_src->img_pxfmt);
+        if ((src_pf == (s32_t)surf->pix_fmt) && (img_src->px_size == dest_pix_size)) {
+            switch (surf->pix_fmt) {
+            case PIX_FMT_RGB565:  ipgui_blend_image_rgb565(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_BGR565:   ipgui_blend_image_bgr565(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_RGB888:   ipgui_blend_image_rgb888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_BGR888:   ipgui_blend_image_bgr888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_ARGB8888: ipgui_blend_image_argb8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_ABGR8888: ipgui_blend_image_abgr8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_RGBA8888: ipgui_blend_image_rgba8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            case PIX_FMT_BGRA8888: ipgui_blend_image_bgra8888(
+                dest_stride, img_src->stride, x_span, y_span,
+                dest_cr_buf, img_buf, opacity, blend_mode); return;
+            default: break;
+            }
+        }
         for (y = 0; y < y_span; y ++) {
             dest_row_pix_off = 0;
             img_row_pix_off  = 0;

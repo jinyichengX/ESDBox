@@ -143,8 +143,6 @@ __IPGUI_API__ void ipgui_draw_box_background(
     }
 #undef draw_without_corner
 
-    /* 分别画四个角 */
-
     ipgui_aabb_t corner;
     ipgui_aabb_t cdraw;
     /* 左上角 */
