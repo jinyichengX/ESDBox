@@ -1,0 +1,101 @@
+#ifndef IPGUI_STYLE_H
+#define IPGUI_STYLE_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include "ipgui_types.h"
+
+typedef enum {
+    /* box shape */
+    IPGUI_BOX_LEFT_PADDING = 0,
+    IPGUI_BOX_RIGHT_PADDING,
+    IPGUI_BOX_TOP_PADDING,
+    IPGUI_BOX_BOTTOM_PADDING,
+    IPGUI_BOX_LEFT_TOP_RADIUS,
+    IPGUI_BOX_LEFT_BOTTOM_RADIUS,
+    IPGUI_BOX_RIGHT_TOP_RADIUS,
+    IPGUI_BOX_RIGHT_BOTTOM_RADIUS,
+
+    /* box background */
+    IPGUI_BOX_BG_PAINT_TYPE,
+    IPGUI_BOX_BG_OPACITY,
+    IPGUI_BOX_BG_BLEND_MODE,
+    IPGUI_BOX_BG_COLOR,
+    IPGUI_BOX_BG_GRAD_COLOR,
+    IPGUI_BOX_BG_IMAGE,
+
+    /* box border */
+    IPGUI_BOX_BORDER_PAINT_TYPE,
+    IPGUI_BOX_BORDER_OPACITY,
+    IPGUI_BOX_BORDER_BLEND_MODE,
+    IPGUI_BOX_BORDER_COLOR,
+    IPGUI_BOX_BORDER_GRAD_COLOR,
+    IPGUI_BOX_BORDER_IMAGE,
+    IPGUI_BOX_BORDER_WIDTH,
+
+    /* box outer shadow */
+    IPGUI_BOX_SHADOW_PAINT_TYPE,
+    IPGUI_BOX_SHADOW_OPACITY,
+    IPGUI_BOX_SHADOW_BLEND_MODE,
+    IPGUI_BOX_SHADOW_BLUR,
+    IPGUI_BOX_SHADOW_SPREAD,
+    IPGUI_BOX_SHADOW_OFFSET_X,
+    IPGUI_BOX_SHADOW_OFFSET_Y,
+    IPGUI_BOX_SHADOW_COLOR,
+    IPGUI_BOX_SHADOW_GRAD_COLOR,
+    IPGUI_BOX_SHADOW_IMAGE,
+
+    /* arc */
+    IPGUI_ARC_PAINT_TYPE,
+    IPGUI_ARC_OPACITY,
+    IPGUI_ARC_BLEND_MODE,
+    IPGUI_ARC_COLOR,
+    IPGUI_ARC_GRAD_COLOR,
+    IPGUI_ARC_IMAGE,
+    IPGUI_ARC_SEP_TYPE,
+    IPGUI_ARC_EEP_STYLE,
+
+    /* line */
+    IPGUI_LINE_PAINT_TYPE,
+    IPGUI_LINE_OPACITY,
+    IPGUI_LINE_BLEND_MODE,
+    IPGUI_LINE_COLOR,
+    IPGUI_LINE_GRAD_COLOR,
+    IPGUI_LINE_IMAGE,
+    IPGUI_LINE_CAP,
+    IPGUI_LINE_WIDTH,
+
+    /* triangle */
+    IPGUI_TRIANGLE_PAINT_TYPE,
+    IPGUI_TRIANGLE_OPACITY,
+    IPGUI_TRIANGLE_BLEND_MODE,
+    IPGUI_TRIANGLE_COLOR,
+    IPGUI_TRIANGLE_GRAD_COLOR,
+    IPGUI_TRIANGLE_IMAGE,
+
+    /* image */
+    IPGUI_IMAGE_OPACITY,
+    IPGUI_IMAGE_BLEND_MODE,
+
+    /* icon */
+    IPGUI_ICON_PAINT_TYPE,
+    IPGUI_ICON_OPACITY,
+    IPGUI_ICON_BLEND_MODE,
+} ipgui_style_prop_t;
+
+typedef struct {
+    ipgui_style_prop_t prop;
+    u32_t value;
+}ipgui_prop_t;
+
+typedef struct {
+    ipgui_prop_t * props;
+}ipgui_style_t;
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

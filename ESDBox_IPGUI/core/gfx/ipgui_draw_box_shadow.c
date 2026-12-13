@@ -420,7 +420,7 @@ __IPGUI_API__ void ipgui_draw_box_outer_shadow(
 
     ipgui_blend(surf, clip, &dest, &shadow_style->paint,
                 shadow_style->opacity, item->mask, &mask_aabb,
-                IPGUI_BLEND_NORMAL);
+                shadow_style->blend_mode);
 
     shadow_mask_release(item);
 }

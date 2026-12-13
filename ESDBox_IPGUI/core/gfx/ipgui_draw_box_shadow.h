@@ -16,6 +16,7 @@ typedef struct {
     ipgui_coord_t      spread;         /* 扩展半径 */
     ipgui_coord_t      offset_x;       /* 水平偏移 */
     ipgui_coord_t      offset_y;       /* 垂直偏移 */
+    ipgui_blend_mode_t blend_mode;     /* 阴影混合模式 */
 } ipgui_box_outer_shadow_style_t;
 
 extern __IPGUI_API__ void ipgui_draw_box_outer_shadow(

@@ -20,7 +20,7 @@ typedef enum {
     IPGUI_IMAGE_QUALITY_MEDIUM,     /* 中等质量 */
     IPGUI_IMAGE_QUALITY_HIGH,       /* 质量 */
     // IPGUI_IMAGE_QUALITY_ULTRA,      /* 极致 */
-   }ipgui_image_quality_t;
+}ipgui_image_quality_t;
 
 extern __IPGUI_API__ void ipgui_draw_image(
     ipgui_surf_t             * surf,
