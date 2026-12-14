@@ -3,6 +3,92 @@
 
 #define STYLE_DEF_OPACITY       255
 
+__IPGUI_API__ s32_t ipgui_style_prop_default(ipgui_style_prop_t prop,
+                                             ipgui_style_val_t * out)
+{
+    ipgui_style_val_t v = {0};
+
+    if (prop >= IPGUI_STYLE_PROP_MAX)
+        return 0;
+
+    switch (prop) {
+    /* 所有不透明度默认 255 */
+    case IPGUI_BOX_BG_OPACITY:
+    case IPGUI_BOX_BORDER_OPACITY:
+    case IPGUI_BOX_SHADOW_OPACITY:
+    case IPGUI_ARC_OPACITY:
+    case IPGUI_LINE_OPACITY:
+    case IPGUI_TRIANGLE_OPACITY:
+    case IPGUI_IMAGE_OPACITY:
+    case IPGUI_ICON_OPACITY:
+    case IPGUI_FILLED_CIRCLE_OPACITY:
+    case IPGUI_TEXT_OPACITY:
+    case IPGUI_TEXT_SHADOW_OPACITY:
+        v.val2 = STYLE_DEF_OPACITY;
+        break;
+
+    /* 混合模式默认普通混合 */
+    case IPGUI_BOX_BG_BLEND_MODE:
+    case IPGUI_BOX_BORDER_BLEND_MODE:
+    case IPGUI_BOX_SHADOW_BLEND_MODE:
+    case IPGUI_ARC_BLEND_MODE:
+    case IPGUI_LINE_BLEND_MODE:
+    case IPGUI_TRIANGLE_BLEND_MODE:
+    case IPGUI_IMAGE_BLEND_MODE:
+    case IPGUI_ICON_BLEND_MODE:
+    case IPGUI_FILLED_CIRCLE_BLEND_MODE:
+    case IPGUI_TEXT_BLEND_MODE:
+    case IPGUI_TEXT_SHADOW_BLEND_MODE:
+        v.blend_mode = IPGUI_BLEND_NORMAL;
+        break;
+
+    /* 画刷类型默认纯色 */
+    case IPGUI_BOX_BG_PAINT_TYPE:
+    case IPGUI_BOX_BORDER_PAINT_TYPE:
+    case IPGUI_BOX_SHADOW_PAINT_TYPE:
+    case IPGUI_ARC_PAINT_TYPE:
+    case IPGUI_LINE_PAINT_TYPE:
+    case IPGUI_TRIANGLE_PAINT_TYPE:
+    case IPGUI_ICON_PAINT_TYPE:
+    case IPGUI_FILLED_CIRCLE_PAINT_TYPE:
+    case IPGUI_TEXT_PAINT_TYPE:
+        v.paint_type = IPGUI_PAINT_COLOR;
+        break;
+
+    case IPGUI_LINE_CAP:
+        v.line_cap = IPGUI_LINE_CAP_BUTT;
+        break;
+
+    case IPGUI_ARC_SEP_TYPE:
+    case IPGUI_ARC_EEP_STYLE:
+        v.arc_endpoint = IPGUI_ARC_ENDPOINT_TYPE_BUTT;
+        break;
+
+    case IPGUI_TEXT_SHADOW_QUALITY:
+        v.shadow_quality = IPGUI_TEXT_SHADOW_QUALITY_LOW;
+        break;
+
+    default:
+        /* 颜色、坐标、字体、渐变/图片指针默认都是 0 / NULL */
+        break;
+    }
+
+    if (out)
+        *out = v;
+    return 1;
+}
+
+/* 先查样式，查不到再查属性默认值 */
+static ipgui_style_val_t style_get_or_default(const ipgui_style_t * style,
+                                              ipgui_style_prop_t prop)
+{
+    ipgui_style_val_t v;
+
+    if (!ipgui_style_get(style, prop, &v))
+        ipgui_style_prop_default(prop, &v);
+    return v;
+}
+
 static ipgui_style_item_t * style_find_item(ipgui_style_t * style,
                                             ipgui_style_prop_t prop)
 {
@@ -18,66 +104,40 @@ static ipgui_style_item_t * style_find_item(ipgui_style_t * style,
     return (ipgui_style_item_t *)0;
 }
 
-static ipgui_coord_t style_val_or(const ipgui_style_t * style,
-                                  ipgui_style_prop_t prop,
-                                  ipgui_coord_t def)
+static ipgui_coord_t style_coord(const ipgui_style_t * style,
+                                 ipgui_style_prop_t prop)
 {
-    ipgui_style_val_t v;
-
-    if (ipgui_style_get(style, prop, &v))
-        return v.val1;
-    return def;
+    return style_get_or_default(style, prop).val1;
 }
 
-static u8_t style_opacity_or(const ipgui_style_t * style,
-                             ipgui_style_prop_t prop)
+static u8_t style_opacity(const ipgui_style_t * style,
+                          ipgui_style_prop_t prop)
 {
-    ipgui_style_val_t v;
-
-    if (ipgui_style_get(style, prop, &v))
-        return v.val2;
-    return STYLE_DEF_OPACITY;
+    return style_get_or_default(style, prop).val2;
 }
 
-static ipgui_blend_mode_t style_blend_or(const ipgui_style_t * style,
-                                         ipgui_style_prop_t prop)
+static ipgui_blend_mode_t style_blend(const ipgui_style_t * style,
+                                      ipgui_style_prop_t prop)
 {
-    ipgui_style_val_t v;
-
-    if (ipgui_style_get(style, prop, &v))
-        return v.blend_mode;
-    return IPGUI_BLEND_NORMAL;
+    return style_get_or_default(style, prop).blend_mode;
 }
 
-static ipgui_line_cap_t style_line_cap_or(const ipgui_style_t * style,
-                                          ipgui_style_prop_t prop)
+static ipgui_line_cap_t style_line_cap(const ipgui_style_t * style,
+                                       ipgui_style_prop_t prop)
 {
-    ipgui_style_val_t v;
-
-    if (ipgui_style_get(style, prop, &v))
-        return v.line_cap;
-    return IPGUI_LINE_CAP_BUTT;
+    return style_get_or_default(style, prop).line_cap;
 }
 
-static ipgui_arc_endpoint_type_t style_arc_endpoint_or(const ipgui_style_t * style,
-                                                       ipgui_style_prop_t prop)
+static ipgui_arc_endpoint_type_t style_arc_endpoint(const ipgui_style_t * style,
+                                                    ipgui_style_prop_t prop)
 {
-    ipgui_style_val_t v;
-
-    if (ipgui_style_get(style, prop, &v))
-        return v.arc_endpoint;
-    return IPGUI_ARC_ENDPOINT_TYPE_BUTT;
+    return style_get_or_default(style, prop).arc_endpoint;
 }
 
-static u16_t style_u16_or(const ipgui_style_t * style,
-                          ipgui_style_prop_t prop,
-                          u16_t def)
+static u16_t style_u16(const ipgui_style_t * style,
+                       ipgui_style_prop_t prop)
 {
-    ipgui_style_val_t v;
-
-    if (ipgui_style_get(style, prop, &v))
-        return v.val3;
-    return def;
+    return style_get_or_default(style, prop).val3;
 }
 
 /* 按 paint_type 组装画刷：类型决定读颜色、渐变还是图片 */
@@ -90,24 +150,24 @@ static void style_apply_paint(const ipgui_style_t * style,
 {
     ipgui_style_val_t v;
 
-    if (ipgui_style_get(style, type_prop, &v))
-        paint->type = v.paint_type;
+    paint->type = style_get_or_default(style, type_prop).paint_type;
 
     switch (paint->type) {
     case IPGUI_PAINT_GRADIENT:
-        if (ipgui_style_get(style, grad_prop, &v) && v.grad_src)
+        v = style_get_or_default(style, grad_prop);
+        if (v.grad_src)
             paint->src.grad_src = *v.grad_src;
         break;
 
     case IPGUI_PAINT_IMAGE:
-        if (ipgui_style_get(style, image_prop, &v) && v.image_src)
+        v = style_get_or_default(style, image_prop);
+        if (v.image_src)
             paint->src.image_src = *v.image_src;
         break;
 
     case IPGUI_PAINT_COLOR:
     default:
-        if (ipgui_style_get(style, color_prop, &v))
-            paint->src.color = v.color;
+        paint->src.color = style_get_or_default(style, color_prop).color;
         break;
     }
 }
@@ -384,14 +444,14 @@ __IPGUI_API__ void ipgui_style_apply_box_shape(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->left_padding        = style_val_or(style, IPGUI_BOX_LEFT_PADDING, 0);
-    out->right_padding       = style_val_or(style, IPGUI_BOX_RIGHT_PADDING, 0);
-    out->top_padding         = style_val_or(style, IPGUI_BOX_TOP_PADDING, 0);
-    out->bottom_padding      = style_val_or(style, IPGUI_BOX_BOTTOM_PADDING, 0);
-    out->left_top_radius     = style_val_or(style, IPGUI_BOX_LEFT_TOP_RADIUS, 0);
-    out->left_bottom_radius  = style_val_or(style, IPGUI_BOX_LEFT_BOTTOM_RADIUS, 0);
-    out->right_top_radius    = style_val_or(style, IPGUI_BOX_RIGHT_TOP_RADIUS, 0);
-    out->right_bottom_radius = style_val_or(style, IPGUI_BOX_RIGHT_BOTTOM_RADIUS, 0);
+    out->left_padding        = style_coord(style, IPGUI_BOX_LEFT_PADDING);
+    out->right_padding       = style_coord(style, IPGUI_BOX_RIGHT_PADDING);
+    out->top_padding         = style_coord(style, IPGUI_BOX_TOP_PADDING);
+    out->bottom_padding      = style_coord(style, IPGUI_BOX_BOTTOM_PADDING);
+    out->left_top_radius     = style_coord(style, IPGUI_BOX_LEFT_TOP_RADIUS);
+    out->left_bottom_radius  = style_coord(style, IPGUI_BOX_LEFT_BOTTOM_RADIUS);
+    out->right_top_radius    = style_coord(style, IPGUI_BOX_RIGHT_TOP_RADIUS);
+    out->right_bottom_radius = style_coord(style, IPGUI_BOX_RIGHT_BOTTOM_RADIUS);
 }
 
 __IPGUI_API__ void ipgui_style_apply_box_bg(const ipgui_style_t * style,
@@ -402,8 +462,8 @@ __IPGUI_API__ void ipgui_style_apply_box_bg(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_BOX_BG_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_BOX_BG_BLEND_MODE);
+    out->opacity    = style_opacity(style, IPGUI_BOX_BG_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_BOX_BG_BLEND_MODE);
 
     style_apply_paint(style,
                       IPGUI_BOX_BG_PAINT_TYPE,
@@ -421,9 +481,9 @@ __IPGUI_API__ void ipgui_style_apply_box_border(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_BOX_BORDER_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_BOX_BORDER_BLEND_MODE);
-    out->width      = style_val_or(style, IPGUI_BOX_BORDER_WIDTH, 0);
+    out->opacity    = style_opacity(style, IPGUI_BOX_BORDER_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_BOX_BORDER_BLEND_MODE);
+    out->width      = style_coord(style, IPGUI_BOX_BORDER_WIDTH);
 
     style_apply_paint(style,
                       IPGUI_BOX_BORDER_PAINT_TYPE,
@@ -441,12 +501,12 @@ __IPGUI_API__ void ipgui_style_apply_box_shadow(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_BOX_SHADOW_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_BOX_SHADOW_BLEND_MODE);
-    out->blur       = style_val_or(style, IPGUI_BOX_SHADOW_BLUR, 0);
-    out->spread     = style_val_or(style, IPGUI_BOX_SHADOW_SPREAD, 0);
-    out->offset_x   = style_val_or(style, IPGUI_BOX_SHADOW_OFFSET_X, 0);
-    out->offset_y   = style_val_or(style, IPGUI_BOX_SHADOW_OFFSET_Y, 0);
+    out->opacity    = style_opacity(style, IPGUI_BOX_SHADOW_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_BOX_SHADOW_BLEND_MODE);
+    out->blur       = style_coord(style, IPGUI_BOX_SHADOW_BLUR);
+    out->spread     = style_coord(style, IPGUI_BOX_SHADOW_SPREAD);
+    out->offset_x   = style_coord(style, IPGUI_BOX_SHADOW_OFFSET_X);
+    out->offset_y   = style_coord(style, IPGUI_BOX_SHADOW_OFFSET_Y);
 
     style_apply_paint(style,
                       IPGUI_BOX_SHADOW_PAINT_TYPE,
@@ -464,10 +524,10 @@ __IPGUI_API__ void ipgui_style_apply_arc(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_ARC_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_ARC_BLEND_MODE);
-    out->sep_type   = style_arc_endpoint_or(style, IPGUI_ARC_SEP_TYPE);
-    out->eep_type   = style_arc_endpoint_or(style, IPGUI_ARC_EEP_STYLE);
+    out->opacity    = style_opacity(style, IPGUI_ARC_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_ARC_BLEND_MODE);
+    out->sep_type   = style_arc_endpoint(style, IPGUI_ARC_SEP_TYPE);
+    out->eep_type   = style_arc_endpoint(style, IPGUI_ARC_EEP_STYLE);
 
     style_apply_paint(style,
                       IPGUI_ARC_PAINT_TYPE,
@@ -485,10 +545,10 @@ __IPGUI_API__ void ipgui_style_apply_line(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->width      = style_val_or(style, IPGUI_LINE_WIDTH, 0);
-    out->cap        = style_line_cap_or(style, IPGUI_LINE_CAP);
-    out->opacity    = style_opacity_or(style, IPGUI_LINE_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_LINE_BLEND_MODE);
+    out->width      = style_coord(style, IPGUI_LINE_WIDTH);
+    out->cap        = style_line_cap(style, IPGUI_LINE_CAP);
+    out->opacity    = style_opacity(style, IPGUI_LINE_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_LINE_BLEND_MODE);
 
     style_apply_paint(style,
                       IPGUI_LINE_PAINT_TYPE,
@@ -506,8 +566,8 @@ __IPGUI_API__ void ipgui_style_apply_triangle(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_TRIANGLE_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_TRIANGLE_BLEND_MODE);
+    out->opacity    = style_opacity(style, IPGUI_TRIANGLE_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_TRIANGLE_BLEND_MODE);
 
     style_apply_paint(style,
                       IPGUI_TRIANGLE_PAINT_TYPE,
@@ -525,8 +585,8 @@ __IPGUI_API__ void ipgui_style_apply_image(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_IMAGE_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_IMAGE_BLEND_MODE);
+    out->opacity    = style_opacity(style, IPGUI_IMAGE_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_IMAGE_BLEND_MODE);
 }
 
 __IPGUI_API__ void ipgui_style_apply_icon(const ipgui_style_t * style,
@@ -537,8 +597,8 @@ __IPGUI_API__ void ipgui_style_apply_icon(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_ICON_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_ICON_BLEND_MODE);
+    out->opacity    = style_opacity(style, IPGUI_ICON_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_ICON_BLEND_MODE);
 
     style_apply_paint(style,
                       IPGUI_ICON_PAINT_TYPE,
@@ -556,8 +616,8 @@ __IPGUI_API__ void ipgui_style_apply_filled_circle(const ipgui_style_t * style,
 
     ipgui_memset_0(out, (u32_t)sizeof(*out));
 
-    out->opacity    = style_opacity_or(style, IPGUI_FILLED_CIRCLE_OPACITY);
-    out->blend_mode = style_blend_or(style, IPGUI_FILLED_CIRCLE_BLEND_MODE);
+    out->opacity    = style_opacity(style, IPGUI_FILLED_CIRCLE_OPACITY);
+    out->blend_mode = style_blend(style, IPGUI_FILLED_CIRCLE_BLEND_MODE);
 
     style_apply_paint(style,
                       IPGUI_FILLED_CIRCLE_PAINT_TYPE,
@@ -580,9 +640,9 @@ __IPGUI_API__ void ipgui_style_apply_text(const ipgui_style_t * style,
     if (ipgui_style_get(style, IPGUI_TEXT_FONT, &v))
         out->font = v.font;
 
-    out->opacity      = style_opacity_or(style, IPGUI_TEXT_OPACITY);
-    out->line_spacing = style_u16_or(style, IPGUI_TEXT_LINE_SPACING, 0);
-    out->blend_mode   = style_blend_or(style, IPGUI_TEXT_BLEND_MODE);
+    out->opacity      = style_opacity(style, IPGUI_TEXT_OPACITY);
+    out->line_spacing = style_u16(style, IPGUI_TEXT_LINE_SPACING);
+    out->blend_mode   = style_blend(style, IPGUI_TEXT_BLEND_MODE);
 
     style_apply_paint(style,
                       IPGUI_TEXT_PAINT_TYPE,
@@ -605,11 +665,11 @@ __IPGUI_API__ void ipgui_style_apply_text_shadow(const ipgui_style_t * style,
     if (ipgui_style_get(style, IPGUI_TEXT_SHADOW_COLOR, &v))
         out->color = v.color;
 
-    out->opacity    = style_opacity_or(style, IPGUI_TEXT_SHADOW_OPACITY);
-    out->blur       = style_val_or(style, IPGUI_TEXT_SHADOW_BLUR, 0);
-    out->offset_x   = style_val_or(style, IPGUI_TEXT_SHADOW_OFFSET_X, 0);
-    out->offset_y   = style_val_or(style, IPGUI_TEXT_SHADOW_OFFSET_Y, 0);
-    out->blend_mode = style_blend_or(style, IPGUI_TEXT_SHADOW_BLEND_MODE);
+    out->opacity    = style_opacity(style, IPGUI_TEXT_SHADOW_OPACITY);
+    out->blur       = style_coord(style, IPGUI_TEXT_SHADOW_BLUR);
+    out->offset_x   = style_coord(style, IPGUI_TEXT_SHADOW_OFFSET_X);
+    out->offset_y   = style_coord(style, IPGUI_TEXT_SHADOW_OFFSET_Y);
+    out->blend_mode = style_blend(style, IPGUI_TEXT_SHADOW_BLEND_MODE);
 
     if (ipgui_style_get(style, IPGUI_TEXT_SHADOW_QUALITY, &v))
         out->quality = v.shadow_quality;

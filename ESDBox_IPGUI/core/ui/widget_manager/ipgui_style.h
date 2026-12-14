@@ -202,6 +202,10 @@ __IPGUI_API__ s32_t ipgui_style_get(const ipgui_style_t * style,
                                     ipgui_style_prop_t prop,
                                     ipgui_style_val_t * out);
 
+/* 属性未显式设置时的默认值；非法属性返回 0，out 可为 NULL */
+__IPGUI_API__ s32_t ipgui_style_prop_default(ipgui_style_prop_t prop,
+                                             ipgui_style_val_t * out);
+
 __IPGUI_API__ ipgui_err_t ipgui_style_set(ipgui_style_t * style,
                                           ipgui_style_prop_t prop,
                                           ipgui_style_val_t vals);
