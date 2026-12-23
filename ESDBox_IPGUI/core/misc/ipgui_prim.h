@@ -8,6 +8,12 @@ extern "C" {
 #include "ipgui_coord.h"
 #include "ipgui_utils.h"
 
+/* IPGUI 对外坐标格式：26.6 定点（低 6 位为子像素）。
+ * ipgui_scoord_t / ipgui_spoint_t 以及 arc、line、triangle、edge mask 都按 26.6 约定。 */
+#define IPGUI_PIXEL_BITS 6 /* 这个宏最好别动 */
+#define IPGUI_PIXEL_PRECI (1 << IPGUI_PIXEL_BITS) /* 像素精度1/(1 << 6) = 1/64 ≈ 0.015625 */
+#define IPGUI_PIXEL_AREA  (IPGUI_PIXEL_PRECI * IPGUI_PIXEL_PRECI)
+
 typedef s32_t ipgui_scoord_t; //it means sub pixel coordinate, 26.6
 
 typedef struct {

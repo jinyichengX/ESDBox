@@ -2,7 +2,6 @@
 #include "ipgui_timer.h"
 #include "ipgui_bmp_dec.h"
 #include "ipgui_gradient_color.h"
-#include "ipgui_draw_polygon.h"
 #include "ipgui_screen.h"
 
 ipgui_err_t ipgui_bmp_dec_module_init(void);
@@ -19,10 +18,6 @@ __IPGUI_API__ __IPGUI_INIT__ ipgui_err_t ipgui_init(void)
     //     return err;
 
     err = ipgui_bmp_dec_module_init();
-    if (err != IPGUI_ERR_OK)
-        return err;
-
-    err = ipgui_polygon_ras_init(&g_ras);
     if (err != IPGUI_ERR_OK)
         return err;
 #if IPGUI_GRADIENT_LUT_EN == 1

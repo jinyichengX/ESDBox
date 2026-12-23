@@ -13,6 +13,7 @@ extern "C" {
 #include "ipgui_widget_tree.h"
 #include "ipgui_core.h"
 #include "ipgui_scroll.h"
+#include "ipgui_widget_style.h"
 
 typedef struct ipgui_scr_ctx ipgui_scr_t;
 
@@ -118,6 +119,9 @@ typedef struct ipgui_widget
     ipgui_widget_listener_slot_t listener[IPGUI_WIDGET_LISTENER_MAX];
     u8_t                         listener_num;
 #endif
+
+    // /* 控件样式 */
+    // ipgui_style_t * styles;
 
     /* 内容固有尺寸回调
      * 布局向控件询问"内容需要多大"，与当前 w/h 无关，可为 NULL。

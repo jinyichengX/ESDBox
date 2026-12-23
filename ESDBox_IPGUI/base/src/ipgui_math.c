@@ -81,30 +81,6 @@ __IPGUI_API__ s32_t ipgui_cos(s32_t angle)
     return ipgui_sin(angle + 90);   /* cosα = sin(π/2+α) 或 cosα = sin(π/2－α) */
 }
 
-/* 删掉 */
-#if defined(IPGUI_USE_FPU) 
-#define IPGUI_FIXED2FLOAT(x) ((double)(x) / IPGUI_PIXEL_PRECI)
-__IPGUI_API__ float ipgui_float_sqrt(ipgui_scoord_t a)
-{
-    if (!a) return 0;
-    if (a < 0) return -1;
-    /* 定点数转化成浮点数 */
-    double x = (double)IPGUI_FIXED2FLOAT(a);
-
-    /* 牛顿迭代法 */
-    double x_iter = x;
-    double last_iter;
-    while (x_iter * x_iter - x > 0) {
-        x_iter = (-(x_iter * x_iter - x)) / (2 * x_iter) + x_iter;
-        if (x_iter == last_iter)
-            break;
-        last_iter = x_iter;
-    }
-
-    return (float)x_iter;
-}
-#endif
-
 /* 计算最小的b且满足b * b > a */
 __IPGUI_STATIC__ s32_t ipgui_guess_sqrt_iter_init(s32_t a)
 {

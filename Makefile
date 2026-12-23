@@ -193,8 +193,8 @@ $(build_dir)/$(target) : $(obj_files)  #所有的目标:依赖在第一阶段就
 $(build_dir)/%.o : %.c
 	$(CC) -Wall $(c_flags) -c $< -o $@
 
-# FreeType 平滑光栅器：只让 ftgrays.c 走 STANDALONE_ 分支（需要 core/gfx/ftimage.h）
-$(build_dir)/ftgrays.o : c_flags += -DSTANDALONE_ -DFALL_THROUGH=
+# # FreeType 平滑光栅器：只让 ftgrays.c 走 STANDALONE_ 分支（需要 core/gfx/ftimage.h）
+# $(build_dir)/ftgrays.o : c_flags += -DSTANDALONE_ -DFALL_THROUGH=
 
 $(build_dir)/%.o : %.s
 	$(CC) -Wall $(s_flags) -c $< -o $@

@@ -1,0 +1,2537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IPGUI · Vector Outline Studio</title>
+<style>
+:root {
+  --bg: #f2f5fa;
+  --surface: #ffffff;
+  --surface-2: #edf2f8;
+  --surface-3: #e2eaf4;
+  --border: #d5dfeb;
+  --border-strong: #b7c6d9;
+  --text: #142235;
+  --muted: #5d7088;
+  --faint: #8798ad;
+  --accent: #c2710c;
+  --accent-bg: #f59e0b;
+  --accent-ink: #2a1903;
+  --accent-soft: rgba(245, 158, 11, .14);
+  --on: #b45309;
+  --conic: #0284c7;
+  --cubic: #db2777;
+  --danger: #e11d48;
+  --ok: #0d9488;
+  --mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --sans: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+::selection { background: rgba(255, 180, 84, .28); }
+
+.app {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr);
+  background:
+    radial-gradient(1100px 460px at 18% -12%, rgba(147, 197, 253, .22), transparent 65%),
+    var(--bg);
+  animation: appEnter .55s cubic-bezier(.2, .8, .2, 1) both;
+}
+@keyframes appEnter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------------- top bar ---------------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(255, 255, 255, .9);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 1px 0 rgba(255,255,255,.7);
+  z-index: 5;
+}
+.brand { display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
+.brand-mark {
+  width: 34px; height: 34px; border-radius: 10px;
+  display: grid; place-items: center;
+  background: linear-gradient(145deg, rgba(245, 158, 11, .18), rgba(245, 158, 11, .05));
+  border: 1px solid rgba(217, 119, 6, .3);
+  color: var(--accent);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.7);
+}
+.brand-text h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: .02em; line-height: 1.1; }
+.brand-text h1 span { color: var(--accent); font-weight: 600; }
+.brand-text p { margin: 4px 0 0; font-size: 10.5px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+
+.presets {
+  display: flex; align-items: center; gap: 6px;
+  flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none;
+  padding: 4px 2px;
+}
+.presets::-webkit-scrollbar { display: none; }
+.presets-label { font-size: 10.5px; color: var(--faint); letter-spacing: .1em; margin-right: 4px; flex: 0 0 auto; }
+.preset-btn {
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  transition: color .18s, background .18s, border-color .18s;
+}
+.preset-btn:hover { color: var(--text); background: var(--surface-2); }
+.preset-btn.active { color: var(--accent); background: var(--accent-soft); border-color: rgba(255,180,84,.26); }
+.preset-btn.custom-btn {
+  color: var(--text);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+  display: inline-flex; align-items: center; gap: 5px;
+  margin-right: 3px;
+  box-shadow: 0 1px 2px rgba(15,23,42,.04);
+}
+.preset-btn.custom-btn:hover { border-color: rgba(255,180,84,.55); color: var(--accent); }
+.preset-btn.custom-btn.active {
+  border-style: solid; border-color: rgba(255,180,84,.42);
+  color: var(--accent); background: var(--accent-soft);
+}
+
+.top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.icon-btn {
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: 9px; border: 1px solid transparent; background: transparent; color: var(--muted);
+  transition: .18s;
+}
+.icon-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); border-color: var(--border); }
+.icon-btn:disabled { opacity: .32; cursor: default; }
+.btn {
+  height: 34px; padding: 0 14px; border-radius: 9px;
+  border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text);
+  font-size: 12.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px;
+  transition: .18s;
+}
+.btn:hover { border-color: #9fb2c9; background: var(--surface-3); }
+.btn.primary {
+  background: var(--accent-bg); color: var(--accent-ink); border-color: var(--accent-bg);
+  box-shadow: 0 6px 16px rgba(245,158,11,.22);
+}
+.btn.primary:hover { background: #ffb020; border-color: #ffb020; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 0 10px; }
+.btn.ghost:hover { color: var(--text); background: var(--surface-2); }
+.btn.small { height: 28px; padding: 0 10px; font-size: 11.5px; border-radius: 8px; }
+
+/* ---------------- workspace ---------------- */
+.workspace {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr) 440px;
+}
+.toolrail {
+  border-right: 1px solid var(--border);
+  background: rgba(255, 255, 255, .72);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 14px 0 12px; gap: 8px;
+}
+.tool-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tool-sep { width: 26px; height: 1px; background: var(--border); margin: 4px 0; }
+.tool-btn {
+  position: relative;
+  width: 66px; height: 54px; border-radius: 12px;
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  transition: .18s;
+}
+.tool-btn .tool-label { font-size: 10px; font-weight: 600; letter-spacing: .02em; line-height: 1; }
+.tool-btn svg { flex: 0 0 auto; }
+.tool-btn:hover { color: var(--text); background: var(--surface-2); }
+.tool-btn.active {
+  color: var(--accent); background: var(--accent-soft);
+  border-color: rgba(255, 180, 84, .3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+}
+.tool-btn:disabled { opacity: .3; cursor: default; }
+.tool-btn::after {
+  content: attr(data-tip);
+  position: absolute; left: calc(100% + 10px); top: 50%; transform: translateY(-50%) translateX(-4px);
+  background: #ffffff; color: var(--text); border: 1px solid var(--border-strong);
+  font-size: 11px; padding: 5px 8px; border-radius: 6px; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: .15s; z-index: 20;
+  box-shadow: 0 8px 22px rgba(15,23,42,.14);
+}
+.tool-btn:hover::after { opacity: 1; transform: translateY(-50%) translateX(0); }
+.toolrail-spacer { flex: 1; }
+.toolrail .vertical-label {
+  writing-mode: vertical-rl; font-size: 9.5px; letter-spacing: .18em; color: var(--faint);
+  text-transform: uppercase; user-select: none;
+}
+
+/* ---------------- stage ---------------- */
+.stage-column { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: linear-gradient(180deg, rgba(255,255,255,.72), rgba(242,245,250,.15)); }
+.stage-header {
+  min-height: 54px; padding: 9px 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  border-bottom: 1px solid rgba(213,223,235,.75);
+}
+.stage-heading { display: flex; align-items: baseline; gap: 10px; }
+.eyebrow { font-size: 9.5px; letter-spacing: .16em; color: var(--faint); font-weight: 600; text-transform: uppercase; }
+.stage-heading strong { font-size: 13px; font-weight: 650; }
+.stage-heading .dim { font-size: 11px; color: var(--faint); font-family: var(--mono); }
+.surf-field { display: inline-flex; align-items: center; gap: 5px; margin-left: 2px; }
+.surf-field .surf-tag { font-size: 9.5px; letter-spacing: .14em; color: var(--faint); font-weight: 600; }
+.surf-field input {
+  width: 56px; height: 27px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface); padding: 0 6px; font-family: var(--mono); font-size: 11px;
+  color: var(--text); outline: none; text-align: center; transition: .15s;
+}
+.surf-field input:focus { border-color: rgba(217,119,6,.55); box-shadow: 0 0 0 3px rgba(217,119,6,.08); }
+.surf-field .x { color: var(--faint); font-family: var(--mono); font-size: 10px; }
+.stage-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.control-group { display: flex; align-items: center; gap: 7px; }
+.control-label { font-size: 10.5px; color: var(--faint); letter-spacing: .04em; white-space: nowrap; }
+.segmented { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border); gap: 2px; }
+.segmented button {
+  height: 26px; padding: 0 9px; border: 0; background: transparent; color: var(--muted);
+  border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;
+  transition: .15s; white-space: nowrap;
+}
+.segmented button:hover { color: var(--text); }
+.segmented button.active { background: #ffffff; color: var(--accent); box-shadow: 0 1px 2px rgba(15,23,42,.08), inset 0 0 0 1px rgba(217,119,6,.22); }
+.segmented .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.segmented .dot.on { color: var(--on); } .segmented .dot.conic { color: var(--conic); } .segmented .dot.cubic { color: var(--cubic); }
+.tag-btn[data-tag="ON"].active { color: var(--on); }
+.tag-btn[data-tag="CONIC"].active { color: var(--conic); }
+.tag-btn[data-tag="CUBIC"].active { color: var(--cubic); }
+.toggle-btn {
+  height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--faint); font-size: 11px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 5px; transition: .15s;
+}
+.toggle-btn:hover { color: var(--text); background: rgba(255,255,255,.6); }
+.toggle-btn.active { color: var(--text); background: var(--surface); border-color: var(--border); box-shadow: 0 1px 2px rgba(15,23,42,.05); }
+.toggle-btn .led { width: 5px; height: 5px; border-radius: 50%; background: var(--faint); transition: .15s; }
+.toggle-btn.active .led { background: var(--accent); box-shadow: 0 0 8px rgba(255,180,84,.5); }
+
+/* ---------------- color picker ---------------- */
+.style-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.color-control { position: relative; }
+.color-trigger {
+  height: 32px; padding: 0 9px 0 6px; border-radius: 9px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  display: inline-flex; align-items: center; gap: 7px; font-size: 11px; transition: .15s;
+}
+.color-trigger:hover { border-color: var(--border-strong); background: var(--surface-2); }
+.color-preview {
+  width: 19px; height: 19px; border-radius: 6px; border: 1px solid rgba(15,23,42,.22);
+  background: #ffb454; box-shadow: inset 0 1px 0 rgba(255,255,255,.45);
+}
+.color-hex { font-family: var(--mono); font-size: 10.5px; color: var(--muted); letter-spacing: .02em; }
+.color-chevron { color: var(--faint); display: inline-flex; }
+.color-popover {
+  position: fixed; z-index: 80; width: 272px; padding: 14px;
+  border-radius: 14px; border: 1px solid var(--border-strong);
+  background: #ffffff; box-shadow: 0 22px 55px rgba(15,23,42,.2), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.color-pop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.color-pop-head strong { font-size: 12px; font-weight: 650; letter-spacing: .01em; }
+.color-pop-head span { color: var(--faint); font-size: 10px; font-family: var(--mono); margin-left: 6px; }
+.pop-close { border: 0; background: transparent; color: var(--muted); width: 24px; height: 24px; border-radius: 7px; font-size: 16px; line-height: 1; }
+.pop-close:hover { color: var(--text); background: var(--surface-2); }
+#svCanvas { display: block; width: 242px; height: 144px; border-radius: 9px; cursor: crosshair; touch-action: none; border: 1px solid rgba(15,23,42,.12); }
+.color-strip-row { display: flex; align-items: center; gap: 9px; margin-top: 11px; }
+.hue-slider {
+  -webkit-appearance: none; appearance: none; flex: 1; height: 8px; border-radius: 999px; outline: none;
+  background: linear-gradient(90deg, #f00 0%, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00 100%);
+  border: 1px solid rgba(15,23,42,.12);
+}
+.hue-slider::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 15px; height: 15px; border-radius: 50%;
+  background: #fff; border: 2px solid #334155; box-shadow: 0 1px 5px rgba(15,23,42,.35); cursor: pointer;
+}
+.hue-slider::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%; background: #fff; border: 2px solid #334155; cursor: pointer; }
+.eyedrop-btn {
+  height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface);
+  color: var(--muted); font-size: 10.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;
+  white-space: nowrap; transition: .15s;
+}
+.eyedrop-btn:hover:not(:disabled) { color: var(--accent); border-color: rgba(255,180,84,.35); background: var(--accent-soft); }
+.eyedrop-btn:disabled { opacity: .42; cursor: default; }
+.color-input-row { display: flex; align-items: center; gap: 7px; margin-top: 10px; }
+.color-input-row .hex-prefix { color: var(--faint); font-family: var(--mono); font-size: 11px; }
+#hexInput {
+  width: 86px; height: 29px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface);
+  padding: 0 7px; font-family: var(--mono); font-size: 11px; color: var(--text); outline: none; text-transform: uppercase;
+}
+#hexInput:focus { border-color: rgba(255,180,84,.55); }
+.native-color {
+  -webkit-appearance: none; appearance: none; width: 34px; height: 29px; padding: 0; border: 1px solid var(--border);
+  border-radius: 8px; background: transparent; cursor: pointer; overflow: hidden;
+}
+.native-color::-webkit-color-swatch-wrapper { padding: 2px; }
+.native-color::-webkit-color-swatch { border: 0; border-radius: 5px; }
+.color-preset-row { display: flex; gap: 7px; margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(15,23,42,.08); align-items: center; }
+.color-preset-row .label { font-size: 10px; color: var(--faint); margin-right: 2px; }
+.swatches { display: flex; gap: 6px; }
+.swatch { width: 20px; height: 20px; border-radius: 7px; border: 2px solid transparent; padding: 0; transition: .15s; }
+.swatch:hover { transform: translateY(-1px); }
+.swatch.active { border-color: #1e293b; box-shadow: 0 0 0 2px rgba(15,23,42,.1); }
+.opacity-field { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 10.5px; color: var(--faint); }
+.opacity-field input { width: 92px; accent-color: var(--accent); }
+.opacity-field output { font-family: var(--mono); color: var(--muted); width: 26px; text-align: right; }
+
+.stage-wrap {
+  position: relative; flex: 1; min-height: 0;
+  display: flex; align-items: center; justify-content: center;
+  padding: 18px; overflow: hidden;
+}
+#editorCanvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; border-radius: 18px; }
+.stage-badge {
+  position: absolute; left: 32px; top: 28px;
+  font-family: var(--mono); font-size: 10px; color: var(--faint);
+  pointer-events: none; letter-spacing: .02em;
+}
+.stage-toast {
+  position: absolute; bottom: 24px; left: 50%; transform: translate(-50%, 12px);
+  padding: 9px 15px; border-radius: 9px; background: #ffffff; border: 1px solid var(--border-strong);
+  color: var(--text); font-size: 12px; opacity: 0; pointer-events: none;
+  transition: opacity .22s, transform .22s; box-shadow: 0 12px 30px rgba(15,23,42,.18);
+  display: flex; align-items: center; gap: 8px; z-index: 10;
+}
+.stage-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.stage-toast .toast-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+
+.statusbar {
+  min-height: 40px; padding: 0 20px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  border-top: 1px solid rgba(213,223,235,.8);
+  background: rgba(255, 255, 255, .62);
+  font-size: 11.5px; color: var(--muted);
+}
+.status-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px rgba(94,234,212,.35); }
+.status-dot.warn { background: var(--accent); box-shadow: 0 0 8px rgba(255,180,84,.35); }
+.status-dot.err { background: var(--danger); box-shadow: 0 0 8px rgba(251,113,133,.35); }
+.status-meta { font-family: var(--mono); font-size: 10.5px; color: var(--faint); display: flex; gap: 14px; }
+.status-hint { color: var(--faint); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------- inspector ---------------- */
+.inspector {
+  min-width: 0; min-height: 0;
+  border-left: 1px solid var(--border);
+  background: rgba(255, 255, 255, .86);
+  display: flex; flex-direction: column;
+}
+.panel-head {
+  padding: 15px 18px 11px;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+.panel-head h2 { margin: 4px 0 0; font-size: 14px; font-weight: 650; letter-spacing: .01em; }
+.panel-head.small { padding: 14px 18px 8px; }
+.code-actions { display: flex; align-items: center; gap: 6px; }
+.code-view {
+  margin: 0 14px 0 18px; padding: 14px 0 14px 0;
+  background: #f8fafc; border: 1px solid var(--border); border-radius: 12px;
+  flex: 1 1 auto; min-height: 180px; overflow: auto;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+  scrollbar-color: #c3cfdd transparent; scrollbar-width: thin;
+}
+.code-view::-webkit-scrollbar { width: 8px; height: 8px; }
+.code-view::-webkit-scrollbar-thumb { background: #c3cfdd; border-radius: 8px; border: 2px solid #f8fafc; }
+.code-view code {
+  display: block; font-family: var(--mono); font-size: 11.5px; line-height: 1.58;
+  color: #2b3a4e; white-space: pre; tab-size: 4;
+}
+.code-line { display: inline-block; min-width: 100%; padding: 0 16px 0 0; }
+.code-line .num { display: inline-block; width: 34px; padding-right: 12px; text-align: right; color: #9aa9ba; user-select: none; }
+.tok-comment { color: #6b7f93; font-style: italic; }
+.tok-macro { color: #0369a1; }
+.tok-key { color: #b45309; }
+.tok-type { color: #7c3aed; }
+.tok-num { color: #2563eb; }
+.tok-str { color: #047857; }
+
+.inspector-bottom {
+  flex: 0 0 auto;
+  border-top: 1px solid var(--border);
+  padding: 0 18px 16px;
+  background: rgba(247, 249, 252, .86);
+}
+.point-empty { padding: 8px 0 4px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.point-empty kbd { font-family: var(--mono); font-size: 10.5px; color: var(--faint); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; background: var(--surface); }
+.point-form { display: flex; flex-direction: column; gap: 11px; padding-top: 4px; }
+.point-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.point-meta .point-name { font-family: var(--mono); font-size: 12px; color: var(--text); display: inline-flex; align-items: center; gap: 8px; }
+.tag-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.tag-dot.ON { background: var(--on); } .tag-dot.CONIC { background: var(--conic); } .tag-dot.CUBIC { background: var(--cubic); }
+.point-form .segmented { align-self: flex-start; }
+.point-form .segmented button { height: 25px; }
+.coord-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 10.5px; color: var(--faint); }
+.field input {
+  height: 31px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface);
+  padding: 0 9px; font-family: var(--mono); font-size: 12px; color: var(--text); outline: none;
+  transition: .15s;
+}
+.field input:focus { border-color: rgba(255,180,84,.55); box-shadow: 0 0 0 3px rgba(255,180,84,.08); }
+.fixed-coords { font-family: var(--mono); font-size: 10.5px; color: var(--faint); display: flex; gap: 12px; flex-wrap: wrap; }
+.fixed-coords b { color: #3f5368; font-weight: 500; }
+.style-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.swatches { display: flex; gap: 6px; }
+.swatch { width: 20px; height: 20px; border-radius: 7px; border: 2px solid transparent; padding: 0; transition: .15s; }
+.swatch:hover { transform: translateY(-1px); }
+.swatch.active { border-color: #1e293b; box-shadow: 0 0 0 2px rgba(15,23,42,.1); }
+.opacity-field { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 10.5px; color: var(--faint); }
+.opacity-field input { width: 92px; accent-color: var(--accent); }
+.opacity-field output { font-family: var(--mono); color: var(--muted); width: 26px; text-align: right; }
+.validation-box {
+  margin-top: 10px; padding: 9px 11px; border-radius: 9px; font-size: 11px; line-height: 1.55;
+  background: rgba(238, 243, 249, .7); border: 1px solid var(--border); color: var(--muted);
+  display: flex; align-items: flex-start; gap: 8px;
+}
+.validation-box.ok { color: #0f766e; border-color: rgba(13,148,136,.22); background: rgba(13,148,136,.06); }
+.validation-box.warn { color: #a16207; border-color: rgba(217,119,6,.25); background: rgba(245,158,11,.08); }
+.validation-box.err { color: #be123c; border-color: rgba(225,29,72,.28); background: rgba(225,29,72,.06); }
+.validation-icon { flex: 0 0 auto; margin-top: 1px; }
+.validation-list { margin: 0; padding-left: 16px; }
+
+@media (max-width: 1180px) {
+  .workspace { grid-template-columns: 74px minmax(0, 1fr) 360px; }
+  .tool-btn { width: 58px; height: 50px; }
+  .brand-text p { display: none; }
+  .brand-text h1 { font-size: 14px; }
+  .code-view code { font-size: 10.8px; }
+}
+@media (max-width: 900px) {
+  html, body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; grid-template-rows: auto 1fr; }
+  .topbar { height: auto; min-height: 60px; padding: 10px 14px; flex-wrap: wrap; gap: 8px; }
+  .presets { order: 3; flex-basis: 100%; }
+  .workspace { grid-template-columns: 68px minmax(0, 1fr); grid-template-rows: minmax(520px, 62vh) minmax(480px, auto); }
+  .tool-btn { width: 54px; height: 48px; }
+  .toolrail { grid-row: 1 / span 2; }
+  .inspector { grid-column: 2; border-left: 0; border-top: 1px solid var(--border); min-height: 520px; }
+  .stage-wrap { padding: 6px; }
+  .stage-badge { left: 18px; top: 14px; }
+  .status-hint { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M4 17.5L9.2 4.5h5.6L20 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M7.2 13.2h9.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="12" cy="4.5" r="1.8" fill="currentColor"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <h1>IPGUI <span>Outline Studio</span></h1>
+        <p>26.6 fixed-point · y down</p>
+      </div>
+    </div>
+
+    <div class="presets" id="presetBar" aria-label="预设图形">
+      <span class="presets-label">START</span>
+      <button class="preset-btn custom-btn" id="customBtn" data-preset="custom" data-label="自定义图形">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        自定义图形
+      </button>
+      <span class="presets-label" style="margin-left:4px">PRESETS</span>
+      <button class="preset-btn" data-preset="heart" data-label="心形">心形</button>
+      <button class="preset-btn" data-preset="leaf" data-label="叶片">叶片</button>
+      <button class="preset-btn" data-preset="ellipse" data-label="椭圆">椭圆</button>
+      <button class="preset-btn" data-preset="drop" data-label="水滴">水滴</button>
+      <button class="preset-btn" data-preset="star" data-label="星形">星形</button>
+      <button class="preset-btn" data-preset="pentagram" data-label="五角星">五角星</button>
+      <button class="preset-btn" data-preset="ring" data-label="圆环">圆环</button>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="undoBtn" data-tip="撤销 (Ctrl+Z)" aria-label="撤销" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M9 7 4 12l5 5M5 12h9a5 5 0 0 1 5 5v1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" id="redoBtn" data-tip="重做 (Ctrl+Shift+Z)" aria-label="重做" disabled>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="m15 7 5 5-5 5M19 12h-9a5 5 0 0 0-5 5v1" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="btn primary" id="copyBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="8" y="8" width="11" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M5 15V6a2 2 0 0 1 2-2h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        复制 C 代码
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="toolrail" aria-label="工具栏">
+      <div class="tool-group">
+        <button class="tool-btn active" id="selectTool" data-tool="select" data-tip="选择 / 移动 (V)" aria-label="选择" aria-pressed="true">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="m5 3 14 8.2-6.4 1.5L10 19.5 5 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="tool-label">选择</span>
+        </button>
+        <button class="tool-btn" id="penTool" data-tool="pen" data-tip="添加点 (P)" aria-label="添加点" aria-pressed="false">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M4 20c3.5-.6 5.6-1.7 7.5-4.1L19 8.3a2.1 2.1 0 0 0-3-3L8.5 12.6C6.2 14.8 5.3 17.2 4 20Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="m13.8 7.4 2.9 2.9" stroke="currentColor" stroke-width="1.6"/></svg>
+          <span class="tool-label">加点</span>
+        </button>
+      </div>
+      <div class="tool-sep"></div>
+      <div class="tool-group">
+        <button class="tool-btn" id="newContourBtn" data-tip="新建轮廓 (N)" aria-label="新建轮廓">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="11" height="11" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M18 10v10h-10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M18 14v6m-3-3h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span class="tool-label">新轮廓</span>
+        </button>
+        <button class="tool-btn" id="deletePointBtn" data-tip="删除选中点 (Del)" aria-label="删除选中点">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M5 7h14M9 7V5h6v2m-8 0 .7 12h8.6L17 7M10 11v5m4-5v5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="tool-label">删除</span>
+        </button>
+      </div>
+      <div class="toolrail-spacer"></div>
+      <div class="vertical-label">IPGUI · GFX</div>
+    </aside>
+
+    <section class="stage-column">
+      <div class="stage-header">
+        <div class="stage-heading">
+          <span class="eyebrow">Canvas</span>
+          <strong>轮廓编辑</strong>
+          <span class="surf-field" title="surf 尺寸（像素）；修改时图形按比例适配画布">
+            <span class="surf-tag">SURF</span>
+            <input type="number" id="surfWInput" min="16" max="2048" step="1" value="360" aria-label="surf 宽度">
+            <span class="x">×</span>
+            <input type="number" id="surfHInput" min="16" max="2048" step="1" value="240" aria-label="surf 高度">
+          </span>
+        </div>
+        <div class="stage-controls">
+          <div class="control-group">
+            <span class="control-label">新点</span>
+            <div class="segmented" id="penTagControl">
+              <button class="tag-btn active" data-tag="ON"><span class="dot on"></span>ON</button>
+              <button class="tag-btn" data-tag="CONIC"><span class="dot conic"></span>CONIC</button>
+              <button class="tag-btn" data-tag="CUBIC"><span class="dot cubic"></span>CUBIC</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <span class="control-label">填充</span>
+            <div class="segmented" id="fillRuleControl">
+              <button class="active" data-rule="nonzero">NONZERO</button>
+              <button data-rule="evenodd">EVENODD</button>
+            </div>
+          </div>
+          <div class="control-group" aria-label="显示选项">
+            <button class="toggle-btn active" data-toggle="showGrid"><span class="led"></span>网格</button>
+            <button class="toggle-btn" data-toggle="showSnap"><span class="led"></span>吸附</button>
+            <button class="toggle-btn active" data-toggle="showCage"><span class="led"></span>控制笼</button>
+            <button class="toggle-btn active" data-toggle="showLabels"><span class="led"></span>编号</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-wrap" id="stageWrap">
+        <canvas id="editorCanvas" tabindex="0" aria-label="矢量轮廓编辑画布"></canvas>
+        <div class="stage-badge" id="stageBadge">360 × 240 SURF · 26.6 FIXED · ORIGIN (0,0) TOP-LEFT</div>
+        <div class="stage-toast" id="toast"><span class="toast-dot"></span><span id="toastText"></span></div>
+      </div>
+
+      <div class="statusbar">
+        <div class="status-left">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">选择点或使用钢笔添加点</span>
+        </div>
+        <span class="status-hint">拖动控制点编辑曲线 · ON 锚点 / CONIC 二次控制点 / CUBIC 三次控制点（成对出现）</span>
+        <div class="status-meta">
+          <span id="pointCountMeta">0 PTS</span>
+          <span id="contourCountMeta">0 CONTOURS</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="inspector">
+      <div class="panel-head">
+        <div>
+          <span class="eyebrow">Live Output</span>
+          <h2>outline_demo.c</h2>
+        </div>
+        <div class="code-actions">
+          <button class="btn ghost small" id="downloadBtn">下载 .c</button>
+          <button class="btn small" id="copyBtn2">复制</button>
+        </div>
+      </div>
+      <pre class="code-view" id="codeView"><code id="codeOutput"></code></pre>
+
+      <div class="inspector-bottom">
+        <div class="panel-head small">
+          <div>
+            <span class="eyebrow">Inspector</span>
+            <h2>选中点</h2>
+          </div>
+        </div>
+
+        <div class="point-empty" id="pointEmpty">
+          在画布上选择一个点，或按 <kbd>P</kbd> 切换到钢笔工具添加新点。<br>
+          轮廓会自动闭合；26.6 坐标的 1 像素 = 64 单位。
+        </div>
+
+        <div class="point-form" id="pointForm" hidden>
+          <div class="point-meta">
+            <span class="point-name"><span class="tag-dot ON" id="inspectorDot"></span><span id="pointName">P0</span></span>
+            <button class="btn ghost small" id="deletePointInline">删除点</button>
+          </div>
+          <div class="segmented" id="inspectorTagControl">
+            <button class="tag-btn" data-tag="ON"><span class="dot on"></span>ON 锚点</button>
+            <button class="tag-btn" data-tag="CONIC"><span class="dot conic"></span>CONIC</button>
+            <button class="tag-btn" data-tag="CUBIC"><span class="dot cubic"></span>CUBIC</button>
+          </div>
+          <div class="coord-row">
+            <label class="field">X（像素）
+              <input type="number" id="inputX" step="0.25" min="0" max="360">
+            </label>
+            <label class="field">Y（像素）
+              <input type="number" id="inputY" step="0.25" min="0" max="240">
+            </label>
+          </div>
+          <div class="fixed-coords">
+            <span>26.6 固定值：<b id="fixedCoords">(0, 0)</b></span>
+          </div>
+        </div>
+
+        <div class="style-row">
+          <div class="color-control">
+            <button class="color-trigger" id="colorTrigger" aria-haspopup="true" aria-expanded="false" title="打开选色器 / 吸管取色">
+              <span class="color-preview" id="colorPreview"></span>
+              <span class="color-hex" id="colorHexLabel">#FFB454</span>
+              <span class="color-chevron">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </button>
+            <div class="color-popover" id="colorPopover" hidden>
+              <div class="color-pop-head">
+                <div><strong>填充颜色</strong><span id="pickerModeLabel">HSV</span></div>
+                <button class="pop-close" id="colorPopoverClose" aria-label="关闭">×</button>
+              </div>
+              <canvas id="svCanvas" width="242" height="144" aria-label="饱和度与明度选择区"></canvas>
+              <div class="color-strip-row">
+                <input type="range" id="hueSlider" class="hue-slider" min="0" max="360" value="36" aria-label="色相">
+                <button class="eyedrop-btn" id="eyedropperBtn" title="使用屏幕吸管取色">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="m14.5 5.5 4 4M4 20l1.2-4.3L16.4 4.5a2.1 2.1 0 0 1 3 3L8.3 18.8 4 20Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+                  吸管
+                </button>
+              </div>
+              <div class="color-input-row">
+                <span class="hex-prefix">#</span>
+                <input id="hexInput" maxlength="6" spellcheck="false" value="FFB454" aria-label="HEX 颜色">
+                <input type="color" id="nativeColor" class="native-color" value="#ffb454" title="系统选色器">
+              </div>
+              <div class="color-preset-row">
+                <span class="label">预设</span>
+                <div class="swatches" id="swatches" aria-label="预设颜色">
+                  <button class="swatch active" data-color="#ffb454" style="background:#ffb454" aria-label="琥珀"></button>
+                  <button class="swatch" data-color="#38bdf8" style="background:#38bdf8" aria-label="天蓝"></button>
+                  <button class="swatch" data-color="#fb7185" style="background:#fb7185" aria-label="珊瑚"></button>
+                  <button class="swatch" data-color="#34d399" style="background:#34d399" aria-label="薄荷"></button>
+                  <button class="swatch" data-color="#a78bfa" style="background:#a78bfa" aria-label="紫罗兰"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <label class="opacity-field">OPACITY
+            <input type="range" id="opacityInput" min="3" max="255" value="255">
+            <output id="opacityOutput">255</output>
+          </label>
+        </div>
+
+        <div class="validation-box ok" id="validationBox">
+          <span class="validation-icon" id="validationIcon">✓</span>
+          <div id="validationText">轮廓合法，可直接用于 ipgui_draw_vector</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* --------------------------------------------------------------------------
+   * 基础常量 / 状态
+   * ------------------------------------------------------------------------ */
+  const DESIGN_W = 360;
+  const DESIGN_H = 240;
+  const U = 64; // 26.6 定点：1 像素 = 64 单位
+  const TAU = Math.PI * 2;
+
+  const TAG = {
+    ON:    { label: 'ON',    code: 'IPGUI_POINT_TAG_ON',    color: '#b45309' },
+    CONIC: { label: 'CONIC', code: 'IPGUI_POINT_TAG_CONIC', color: '#0284c7' },
+    CUBIC: { label: 'CUBIC', code: 'IPGUI_POINT_TAG_CUBIC', color: '#db2777' },
+  };
+
+  const state = {
+    contours: [],
+    activeContour: 0,
+    selected: null, // { ci, pi }
+    shapeSelected: false,
+    surfW: 360,
+    surfH: 240,
+    presetName: 'heart',
+    tool: 'select',
+    penTag: 'ON',
+    fillRule: 'nonzero',
+    color: '#ffb454',
+    opacity: 255,
+    showGrid: true,
+    showSnap: false,
+    showCage: true,
+    showLabels: true,
+  };
+
+  const history = { undo: [], redo: [], limit: 60 };
+
+  /* --------------------------------------------------------------------------
+   * 预设图形
+   * ------------------------------------------------------------------------ */
+  const P = (x, y, tag = 'ON') => ({ x: Math.round(x * U), y: Math.round(y * U), tag });
+
+  const PRESETS = {
+    heart: {
+      fillRule: 'nonzero',
+      contours: [[
+        P(180, 225, 'ON'),
+        P(78, 154, 'CUBIC'), P(38, 96, 'CUBIC'), P(86, 54, 'ON'),
+        P(126, 26, 'CUBIC'), P(172, 46, 'CUBIC'), P(180, 86, 'ON'),
+        P(186, 46, 'CUBIC'), P(236, 26, 'CUBIC'), P(275, 54, 'ON'),
+        P(324, 96, 'CUBIC'), P(282, 154, 'CUBIC'), P(180, 225, 'ON'),
+      ]],
+    },
+    leaf: {
+      fillRule: 'nonzero',
+      contours: [[
+        P(180, 26, 'ON'),
+        P(286, 76, 'CONIC'), P(310, 150, 'CONIC'), P(254, 210, 'CONIC'),
+        P(180, 226, 'ON'),
+        P(106, 210, 'CONIC'), P(50, 150, 'CONIC'), P(74, 76, 'CONIC'),
+      ]],
+    },
+    ellipse: {
+      fillRule: 'nonzero',
+      contours: [(() => {
+        const cx = 180, cy = 120, rx = 110, ry = 78;
+        const k = 0.5522847498307936;
+        const dx = rx * k, dy = ry * k;
+        return [
+          P(cx, cy - ry, 'ON'),
+          P(cx + dx, cy - ry, 'CUBIC'), P(cx + rx, cy - dy, 'CUBIC'), P(cx + rx, cy, 'ON'),
+          P(cx + rx, cy + dy, 'CUBIC'), P(cx + dx, cy + ry, 'CUBIC'), P(cx, cy + ry, 'ON'),
+          P(cx - dx, cy + ry, 'CUBIC'), P(cx - rx, cy + dy, 'CUBIC'), P(cx - rx, cy, 'ON'),
+          P(cx - rx, cy - dy, 'CUBIC'), P(cx - dx, cy - ry, 'CUBIC'), P(cx, cy - ry, 'ON'),
+        ];
+      })()],
+    },
+    drop: {
+      fillRule: 'nonzero',
+      contours: [(() => {
+        const c = (x, y, tag) => P(180 + x, 120 + y, tag);
+        return [
+          c(0, -52, 'ON'),
+          c(14, -28, 'CUBIC'), c(42, -8, 'CUBIC'), c(42, 18, 'ON'),
+          c(42, 40, 'CUBIC'), c(24, 52, 'CUBIC'), c(0, 52, 'ON'),
+          c(-24, 52, 'CUBIC'), c(-42, 40, 'CUBIC'), c(-42, 18, 'ON'),
+          c(-42, -8, 'CUBIC'), c(-14, -28, 'CUBIC'), c(0, -52, 'ON'),
+        ];
+      })()],
+    },
+    star: {
+      fillRule: 'nonzero',
+      contours: [(() => {
+        const out = [];
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI / 2 + i * Math.PI / 5;
+          const r = i % 2 ? 33 : 82;
+          out.push(P(180 + Math.cos(a) * r, 120 + Math.sin(a) * r, 'ON'));
+        }
+        return out;
+      })()],
+    },
+    pentagram: {
+      fillRule: 'evenodd',
+      contours: [(() => {
+        const out = [];
+        for (let k = 0; k < 5; k++) {
+          const idx = (k * 2) % 5;
+          const a = -Math.PI / 2 + idx * TAU / 5;
+          out.push(P(180 + Math.cos(a) * 82, 120 + Math.sin(a) * 82, 'ON'));
+        }
+        return out;
+      })()],
+    },
+    ring: {
+      fillRule: 'evenodd',
+      contours: (() => {
+        const circle = (cx, cy, r) => {
+          const k = 0.5522847498307936, d = r * k;
+          return [
+            P(cx, cy - r, 'ON'),
+            P(cx + d, cy - r, 'CUBIC'), P(cx + r, cy - d, 'CUBIC'), P(cx + r, cy, 'ON'),
+            P(cx + r, cy + d, 'CUBIC'), P(cx + d, cy + r, 'CUBIC'), P(cx, cy + r, 'ON'),
+            P(cx - d, cy + r, 'CUBIC'), P(cx - r, cy + d, 'CUBIC'), P(cx - r, cy, 'ON'),
+            P(cx - r, cy - d, 'CUBIC'), P(cx - d, cy - r, 'CUBIC'), P(cx, cy - r, 'ON'),
+          ];
+        };
+        return [circle(180, 120, 86), circle(180, 120, 46)];
+      })(),
+    },
+  };
+
+  /* --------------------------------------------------------------------------
+   * 文档快照 / 撤销重做
+   * ------------------------------------------------------------------------ */
+  function serializeDoc() {
+    return JSON.stringify({
+      contours: state.contours,
+      fillRule: state.fillRule,
+      activeContour: state.activeContour,
+      selected: state.selected,
+      shapeSelected: state.shapeSelected,
+      surfW: state.surfW,
+      surfH: state.surfH,
+      presetName: state.presetName,
+    });
+  }
+
+  function restoreDoc(raw) {
+    const d = JSON.parse(raw);
+    state.contours = d.contours || [];
+    state.fillRule = d.fillRule || 'nonzero';
+    state.activeContour = d.activeContour ?? 0;
+    state.selected = d.selected || null;
+    state.shapeSelected = !!d.shapeSelected;
+    state.surfW = d.surfW || 360;
+    state.surfH = d.surfH || 240;
+    state.presetName = d.presetName || 'custom';
+    ensureSelectionValid();
+    syncSurfInputs();
+    resizeCanvas();
+  }
+
+  function markCustomPreset() {
+    state.presetName = 'custom';
+    updatePresetButtons('custom');
+  }
+
+  function syncSurfInputs() {
+    const wInput = document.getElementById('surfWInput');
+    const hInput = document.getElementById('surfHInput');
+    if (!wInput || !hInput) return;
+    if (document.activeElement !== wInput) wInput.value = state.surfW;
+    if (document.activeElement !== hInput) hInput.value = state.surfH;
+    const xInput = document.getElementById('inputX');
+    const yInput = document.getElementById('inputY');
+    if (xInput) xInput.max = state.surfW;
+    if (yInput) yInput.max = state.surfH;
+    const badge = document.getElementById('stageBadge');
+    if (badge) badge.textContent = `${state.surfW} × ${state.surfH} SURF · 26.6 FIXED · ORIGIN (0,0) TOP-LEFT`;
+  }
+
+  function applySurfSize(nextW, nextH) {
+    const w = Math.max(16, Math.min(2048, Math.round(nextW)));
+    const h = Math.max(16, Math.min(2048, Math.round(nextH)));
+    if (!Number.isFinite(w) || !Number.isFinite(h)) { syncSurfInputs(); return; }
+    if (w === state.surfW && h === state.surfH) { syncSurfInputs(); return; }
+    const oldW = state.surfW, oldH = state.surfH;
+    pushUndo();
+    markCustomPreset();
+
+    const s = Math.min(w / oldW, h / oldH);
+    const offX = (w - oldW * s) / 2;
+    const offY = (h - oldH * s) / 2;
+    state.contours.forEach(pts => {
+      pts.forEach(p => {
+        p.x = Math.max(0, Math.min(w * U, Math.round(p.x * s + offX * U)));
+        p.y = Math.max(0, Math.min(h * U, Math.round(p.y * s + offY * U)));
+      });
+    });
+
+    state.surfW = w;
+    state.surfH = h;
+    state.selected = null;
+    state.shapeSelected = false;
+    syncSurfInputs();
+    resizeCanvas();
+    syncControls();
+    scheduleRender();
+  }
+
+  function pushUndo(snapshot) {
+    history.undo.push(snapshot ?? serializeDoc());
+    if (history.undo.length > history.limit) history.undo.shift();
+    history.redo.length = 0;
+    updateHistoryButtons();
+  }
+
+  function undo() {
+    if (!history.undo.length) return;
+    history.redo.push(serializeDoc());
+    restoreDoc(history.undo.pop());
+    updateHistoryButtons();
+    updatePresetButtons(state.presetName);
+    syncControls();
+    scheduleRender();
+  }
+
+  function redo() {
+    if (!history.redo.length) return;
+    history.undo.push(serializeDoc());
+    restoreDoc(history.redo.pop());
+    updateHistoryButtons();
+    updatePresetButtons(state.presetName);
+    syncControls();
+    scheduleRender();
+  }
+
+  function updateHistoryButtons() {
+    document.getElementById('undoBtn').disabled = history.undo.length === 0;
+    document.getElementById('redoBtn').disabled = history.redo.length === 0;
+  }
+
+  function ensureSelectionValid() {
+    if (!state.selected) { state.selected = null; return; }
+    const { ci, pi } = state.selected;
+    if (ci < 0 || ci >= state.contours.length || pi < 0 || pi >= state.contours[ci].length) {
+      state.selected = null;
+    }
+  }
+
+  function getSelectedPoint() {
+    if (!state.selected) return null;
+    const { ci, pi } = state.selected;
+    const contour = state.contours[ci];
+    if (!contour || !contour[pi]) return null;
+    return { ci, pi, point: contour[pi] };
+  }
+
+  /* --------------------------------------------------------------------------
+   * 轮廓解析：与 ipgui_draw_vector.c 的 vector_decompose 语义保持一致
+   * ------------------------------------------------------------------------ */
+  function midUnits(a, b) {
+    return {
+      x: Math.trunc((a.x + b.x) / 2),
+      y: Math.trunc((a.y + b.y) / 2),
+      tag: 'ON',
+    };
+  }
+
+  function buildOutline(contours) {
+    const commands = [];
+    const errors = [];
+
+    contours.forEach((pts, ci) => {
+      if (!pts || !pts.length) return;
+      const label = `轮廓 ${ci + 1}`;
+      const n = pts.length;
+      const first = 0;
+      const last = n - 1;
+      let vStart = { ...pts[first] };
+      let vLast = { ...pts[last] };
+      let limit = last;
+      let point = first;
+      const firstTag = pts[first].tag;
+
+      if (firstTag === 'CUBIC') {
+        errors.push(`${label}: 起点不能是 CUBIC 控制点`);
+        return;
+      }
+
+      if (firstTag === 'CONIC') {
+        const lastTag = pts[last].tag;
+        if (lastTag === 'ON') {
+          vStart = { ...vLast };
+          limit--;
+        } else if (lastTag === 'CONIC') {
+          vStart = midUnits(pts[first], pts[last]);
+          vLast = { ...vStart };
+        } else {
+          errors.push(`${label}: 起点为 CONIC 时，末点不能是 CUBIC 控制点`);
+          return;
+        }
+        point = first - 1;
+      }
+
+      commands.push({ op: 'M', x: vStart.x, y: vStart.y });
+      let implicitClose = false;
+      let aborted = false;
+
+      while (point < limit && !aborted) {
+        point++;
+        const tag = pts[point].tag;
+
+        if (tag === 'ON') {
+          commands.push({ op: 'L', x: pts[point].x, y: pts[point].y });
+        } else if (tag === 'CONIC') {
+          let ctrl = { ...pts[point] };
+          while (true) {
+            if (point < limit) {
+              point++;
+              const nextTag = pts[point].tag;
+              const vec = pts[point];
+              if (nextTag === 'ON') {
+                commands.push({ op: 'Q', cx: ctrl.x, cy: ctrl.y, x: vec.x, y: vec.y });
+                break;
+              }
+              if (nextTag !== 'CONIC') {
+                errors.push(`${label}: CONIC 控制点后只能是 CONIC 或 ON 点（P${point}）`);
+                aborted = true;
+                break;
+              }
+              const mid = midUnits(ctrl, vec);
+              commands.push({ op: 'Q', cx: ctrl.x, cy: ctrl.y, x: mid.x, y: mid.y });
+              ctrl = { ...vec };
+            } else {
+              commands.push({ op: 'Q', cx: ctrl.x, cy: ctrl.y, x: vStart.x, y: vStart.y });
+              implicitClose = true;
+              point = limit;
+              break;
+            }
+          }
+        } else if (tag === 'CUBIC') {
+          if (point + 1 > limit || pts[point + 1].tag !== 'CUBIC') {
+            errors.push(`${label}: CUBIC 控制点必须成对出现（P${point}）`);
+            aborted = true;
+            break;
+          }
+          const c1 = { ...pts[point] };
+          const c2 = { ...pts[point + 1] };
+          point += 2;
+          if (point <= limit) {
+            if (pts[point].tag !== 'ON') {
+              errors.push(`${label}: 一对 CUBIC 控制点后必须跟 ON 点（P${point}）`);
+              aborted = true;
+              break;
+            }
+            commands.push({
+              op: 'C', c1x: c1.x, c1y: c1.y, c2x: c2.x, c2y: c2.y,
+              x: pts[point].x, y: pts[point].y,
+            });
+          } else {
+            commands.push({
+              op: 'C', c1x: c1.x, c1y: c1.y, c2x: c2.x, c2y: c2.y,
+              x: vStart.x, y: vStart.y,
+            });
+            implicitClose = true;
+            point = limit;
+          }
+        }
+      }
+
+      if (!aborted) {
+        if (!implicitClose) commands.push({ op: 'L', x: vStart.x, y: vStart.y });
+        commands.push({ op: 'Z' });
+      }
+    });
+
+    return { commands, errors };
+  }
+
+  /* --------------------------------------------------------------------------
+   * 画布渲染
+   * ------------------------------------------------------------------------ */
+  const canvas = document.getElementById('editorCanvas');
+  const ctx = canvas.getContext('2d');
+  const stageWrap = document.getElementById('stageWrap');
+  let view = { scale: 1, ox: 0, oy: 0, cw: 0, ch: 0, dpr: 1 };
+  let hoverPoint = null;
+  let hoverShape = false;
+  let rafId = 0;
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width);
+    const cssH = Math.max(1, rect.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const paddingX = cssW < 560 ? 12 : 34;
+    const paddingY = cssW < 560 ? 12 : 30;
+    const scale = Math.max(0.1, Math.min(
+      (cssW - paddingX * 2) / state.surfW,
+      (cssH - paddingY * 2) / state.surfH
+    ));
+    const boardW = state.surfW * scale;
+    const boardH = state.surfH * scale;
+    view = {
+      scale,
+      ox: (cssW - boardW) / 2,
+      oy: (cssH - boardH) / 2,
+      cw: cssW, ch: cssH, dpr,
+    };
+  }
+
+  function roundRectPath(c, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.lineTo(x + w - rr, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + rr);
+    c.lineTo(x + w, y + h - rr);
+    c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    c.lineTo(x + rr, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - rr);
+    c.lineTo(x, y + rr);
+    c.quadraticCurveTo(x, y, x + rr, y);
+    c.closePath();
+  }
+
+  function pathFromCommands(c, commands) {
+    c.beginPath();
+    for (const cmd of commands) {
+      if (cmd.op === 'M') c.moveTo(cmd.x / U, cmd.y / U);
+      else if (cmd.op === 'L') c.lineTo(cmd.x / U, cmd.y / U);
+      else if (cmd.op === 'Q') c.quadraticCurveTo(cmd.cx / U, cmd.cy / U, cmd.x / U, cmd.y / U);
+      else if (cmd.op === 'C') c.bezierCurveTo(cmd.c1x / U, cmd.c1y / U, cmd.c2x / U, cmd.c2y / U, cmd.x / U, cmd.y / U);
+      else if (cmd.op === 'Z') c.closePath();
+    }
+  }
+
+  function hexToRgb(hex) {
+    const v = hex.replace('#', '');
+    return {
+      r: parseInt(v.slice(0, 2), 16),
+      g: parseInt(v.slice(2, 4), 16),
+      b: parseInt(v.slice(4, 6), 16),
+    };
+  }
+
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+  }
+
+  function normalizeHex(value) {
+    let v = String(value || '').trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(v)) {
+      v = v.split('').map(c => c + c).join('');
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(v)) return null;
+    return '#' + v.toLowerCase();
+  }
+
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return { h, s: max === 0 ? 0 : d / max, v: max };
+  }
+
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; }
+    else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; }
+    else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; }
+    else { r = c; b = x; }
+    return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
+  }
+
+  let pickerHsv = rgbToHsv(255, 180, 84);
+  let svHueRendered = -1;
+  let svImageData = null;
+
+  function drawSvCanvas() {
+    const sv = document.getElementById('svCanvas');
+    if (!sv) return;
+    const g = sv.getContext('2d');
+    const w = sv.width, h = sv.height;
+    if (svHueRendered !== pickerHsv.h || !svImageData) {
+      svImageData = g.createImageData(w, h);
+      const data = svImageData.data;
+      for (let y = 0; y < h; y++) {
+        const v = 1 - y / (h - 1);
+        for (let x = 0; x < w; x++) {
+          const s = x / (w - 1);
+          const rgb = hsvToRgb(pickerHsv.h, s, v);
+          const i = (y * w + x) * 4;
+          data[i] = rgb.r; data[i + 1] = rgb.g; data[i + 2] = rgb.b; data[i + 3] = 255;
+        }
+      }
+      svHueRendered = pickerHsv.h;
+    }
+    g.putImageData(svImageData, 0, 0);
+    const cx = pickerHsv.s * (w - 1);
+    const cy = (1 - pickerHsv.v) * (h - 1);
+    g.save();
+    g.beginPath(); g.arc(cx, cy, 6, 0, TAU);
+    g.strokeStyle = 'rgba(0,0,0,.62)'; g.lineWidth = 3; g.stroke();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.7; g.stroke();
+    g.restore();
+  }
+
+  function syncColorUI() {
+    const hex = state.color.toLowerCase();
+    const preview = document.getElementById('colorPreview');
+    const label = document.getElementById('colorHexLabel');
+    const hexInput = document.getElementById('hexInput');
+    const native = document.getElementById('nativeColor');
+    const hue = document.getElementById('hueSlider');
+    const popover = document.getElementById('colorPopover');
+    if (!preview) return;
+    preview.style.background = hex;
+    label.textContent = hex.toUpperCase();
+    if (document.activeElement !== hexInput) hexInput.value = hex.slice(1).toUpperCase();
+    native.value = hex;
+    if (document.activeElement !== hue) hue.value = Math.round(pickerHsv.h);
+    document.querySelectorAll('#swatches .swatch').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.color.toLowerCase() === hex);
+    });
+    if (popover && !popover.hidden) drawSvCanvas();
+  }
+
+  function setColor(hex) {
+    const normalized = normalizeHex(hex);
+    if (!normalized) return;
+    state.color = normalized;
+    pickerHsv = rgbToHsv(hexToRgb(normalized).r, hexToRgb(normalized).g, hexToRgb(normalized).b);
+    svHueRendered = -1;
+    syncColorUI();
+    scheduleRender();
+  }
+
+  function applyPickerColor() {
+    const rgb = hsvToRgb(pickerHsv.h, pickerHsv.s, pickerHsv.v);
+    state.color = rgbToHex(rgb.r, rgb.g, rgb.b);
+    syncColorUI();
+    scheduleRender();
+  }
+
+  function drawCanvas() {
+    const { scale, ox, oy, cw, ch, dpr } = view;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
+
+    const bx = ox, by = oy, bw = state.surfW * scale, bh = state.surfH * scale;
+
+    // 画布底板（浅色设计画板）
+    ctx.save();
+    ctx.shadowColor = 'rgba(15,23,42,.16)';
+    ctx.shadowBlur = 26;
+    ctx.shadowOffsetY = 10;
+    roundRectPath(ctx, bx, by, bw, bh, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    roundRectPath(ctx, bx, by, bw, bh, 16);
+    ctx.clip();
+
+    // 底板内的极轻冷色过渡
+    const bgGrad = ctx.createRadialGradient(bx + bw * .32, by + bh * .2, 0, bx + bw * .32, by + bh * .2, bw * .8);
+    bgGrad.addColorStop(0, 'rgba(191, 219, 254, .20)');
+    bgGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(bx, by, bw, bh);
+
+    // 网格
+    if (state.showGrid) {
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= state.surfW; gx += 20) {
+        const x = bx + gx * scale;
+        const major = gx % 60 === 0;
+        ctx.strokeStyle = major ? 'rgba(100, 116, 139, .17)' : 'rgba(100, 116, 139, .075)';
+        ctx.beginPath(); ctx.moveTo(x, by); ctx.lineTo(x, by + bh); ctx.stroke();
+      }
+      for (let gy = 0; gy <= state.surfH; gy += 20) {
+        const y = by + gy * scale;
+        const major = gy % 60 === 0;
+        ctx.strokeStyle = major ? 'rgba(100, 116, 139, .17)' : 'rgba(100, 116, 139, .075)';
+        ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + bw, y); ctx.stroke();
+      }
+    }
+
+    // 当前轮廓预览
+    const { commands, errors } = buildOutline(state.contours);
+    if (errors.length === 0 && commands.length) {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(scale, scale);
+      pathFromCommands(ctx, commands);
+      const rgb = hexToRgb(state.color);
+      const alpha = Math.max(0, Math.min(1, state.opacity / 255));
+      ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+      ctx.fill(state.fillRule === 'evenodd' ? 'evenodd' : 'nonzero');
+      // 仅作为编辑器辅助的极轻轮廓边线，不参与最终 C 代码效果
+      ctx.lineWidth = 1 / scale;
+      ctx.strokeStyle = 'rgba(15,23,42,.14)';
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 控制笼、选中框 & 点
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.scale(scale, scale);
+
+    if (state.showCage) {
+      state.contours.forEach((pts, ci) => {
+        if (!pts.length) return;
+        const active = ci === state.activeContour;
+        ctx.save();
+        ctx.beginPath();
+        pts.forEach((p, pi) => {
+          const x = p.x / U, y = p.y / U;
+          if (pi === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        if (pts.length > 1) ctx.closePath();
+        ctx.setLineDash(active ? [5, 4] : [3, 5]);
+        ctx.lineWidth = 1 / scale;
+        ctx.strokeStyle = active ? 'rgba(180, 83, 9, .48)' : 'rgba(100, 116, 139, .28)';
+        ctx.stroke();
+        ctx.restore();
+      });
+    }
+
+    // 整体图形：悬浮 / 选中反馈
+    if (errors.length === 0 && commands.length) {
+      if (state.shapeSelected) {
+        ctx.save();
+        pathFromCommands(ctx, commands);
+        ctx.strokeStyle = 'rgba(194, 113, 12, .62)';
+        ctx.lineWidth = 1.6 / scale;
+        ctx.stroke();
+        const bounds = contoursBoundsUnits();
+        if (bounds) {
+          const pad = 7 / scale;
+          const bx0 = bounds.minX / U - pad;
+          const by0 = bounds.minY / U - pad;
+          const bw0 = (bounds.maxX - bounds.minX) / U + pad * 2;
+          const bh0 = (bounds.maxY - bounds.minY) / U + pad * 2;
+          ctx.setLineDash([6 / scale, 4 / scale]);
+          ctx.strokeStyle = 'rgba(194, 113, 12, .9)';
+          ctx.lineWidth = 1.1 / scale;
+          ctx.strokeRect(bx0, by0, bw0, bh0);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#b45309';
+          ctx.font = `600 ${10 / scale}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText('整体选中 · 拖动移动', bx0 + 2 / scale, by0 - 4 / scale);
+        }
+        ctx.restore();
+      } else if (hoverShape && !state.selected) {
+        ctx.save();
+        pathFromCommands(ctx, commands);
+        ctx.strokeStyle = 'rgba(194, 113, 12, .32)';
+        ctx.lineWidth = 1.4 / scale;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 点按绘制顺序：先非选中，再选中
+    const drawPoint = (ci, pi) => {
+      const p = state.contours[ci][pi];
+      const x = p.x / U, y = p.y / U;
+      const meta = TAG[p.tag];
+      const isSelected = state.selected && state.selected.ci === ci && state.selected.pi === pi;
+      const isHover = hoverPoint && hoverPoint.ci === ci && hoverPoint.pi === pi;
+      const r = isSelected ? 5.6 : (p.tag === 'ON' ? 4.4 : 3.8);
+
+      ctx.save();
+      if (isSelected || isHover) {
+        ctx.beginPath();
+        ctx.arc(x, y, isSelected ? 10 : 8, 0, TAU);
+        ctx.fillStyle = isSelected ? 'rgba(217,119,6,.16)' : 'rgba(15,23,42,.08)';
+        ctx.fill();
+        if (isSelected) {
+          ctx.strokeStyle = 'rgba(180,83,9,.85)';
+          ctx.lineWidth = 1.4 / scale;
+          ctx.stroke();
+        }
+      }
+
+      ctx.beginPath();
+      if (p.tag === 'ON') {
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fillStyle = meta.color;
+        ctx.fill();
+      } else if (p.tag === 'CONIC') {
+        ctx.moveTo(x, y - r - .8);
+        ctx.lineTo(x + r + .8, y);
+        ctx.lineTo(x, y + r + .8);
+        ctx.lineTo(x - r - .8, y);
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.6 / scale;
+        ctx.strokeStyle = meta.color;
+        ctx.stroke();
+      } else {
+        const s = r - .6;
+        ctx.rect(x - s, y - s, s * 2, s * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.6 / scale;
+        ctx.strokeStyle = meta.color;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(x, y, p.tag === 'ON' ? 0 : 1.2, 0, TAU);
+      if (p.tag !== 'ON') {
+        ctx.fillStyle = meta.color;
+        ctx.fill();
+      }
+
+      if (state.showLabels) {
+        let idx = 0;
+        for (let c = 0; c < ci; c++) idx += state.contours[c].length;
+        idx += pi;
+        const label = `P${idx}`;
+        ctx.font = `${isSelected ? 600 : 500} ${(isSelected ? 10 : 9.2) / scale}px ui-monospace, "JetBrains Mono", monospace`;
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = isSelected ? '#92400e' : 'rgba(71, 85, 105, .78)';
+        ctx.fillText(label, x + 7 / scale, y - 6 / scale);
+      }
+      ctx.restore();
+    };
+
+    state.contours.forEach((pts, ci) => {
+      pts.forEach((_, pi) => {
+        if (state.selected && state.selected.ci === ci && state.selected.pi === pi) return;
+        drawPoint(ci, pi);
+      });
+    });
+    if (state.selected) {
+      const sel = getSelectedPoint();
+      if (sel) drawPoint(sel.ci, sel.pi);
+    }
+    ctx.restore(); // 结束 translate/scale
+    ctx.restore(); // 结束画板裁剪，之后绘制边框与外部坐标刻度
+
+    // 画布外框
+    ctx.strokeStyle = 'rgba(148, 163, 184, .55)';
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, bx + .5, by + .5, bw - 1, bh - 1, 16);
+    ctx.stroke();
+
+    // 坐标刻度：左上角为 (0,0)
+    ctx.save();
+    const tickBase = Math.max(state.surfW, state.surfH);
+    const tickStep = tickBase <= 480 ? 60 : 100;
+    const outside = ox > 20 && oy > 20;
+    ctx.font = '500 9.5px ui-monospace, "JetBrains Mono", monospace';
+    if (outside) {
+      ctx.fillStyle = 'rgba(93, 112, 136, .9)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      for (let x = tickStep; x < state.surfW; x += tickStep)
+        ctx.fillText(String(x), bx + x * scale, by - 7);
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let y = tickStep; y < state.surfH; y += tickStep)
+        ctx.fillText(String(y), bx - 9, by + y * scale);
+      ctx.fillStyle = '#b45309';
+      ctx.font = '600 10px ui-monospace, "JetBrains Mono", monospace';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('0,0', bx - 8, by - 7);
+    } else {
+      ctx.fillStyle = 'rgba(71, 85, 105, .7)';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      for (let x = tickStep; x < state.surfW; x += tickStep)
+        ctx.fillText(String(x), bx + x * scale + 2, by + 4);
+      for (let y = tickStep; y < state.surfH; y += tickStep)
+        ctx.fillText(String(y), bx + 4, by + y * scale + 1);
+      ctx.fillStyle = 'rgba(180, 83, 9, .9)';
+      ctx.font = '600 10px ui-monospace, "JetBrains Mono", monospace';
+      ctx.fillText('0,0', bx + 4, by + 4);
+    }
+    // 原点 L 形标记
+    ctx.strokeStyle = 'rgba(180, 83, 9, .7)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + 13); ctx.lineTo(bx, by); ctx.lineTo(bx + 13, by);
+    ctx.stroke();
+    ctx.restore();
+
+    // 无效轮廓提示
+    if (errors.length > 0) {
+      ctx.save();
+      roundRectPath(ctx, bx + 12, by + bh - 38, Math.min(bw - 24, 248), 26, 8);
+      ctx.fillStyle = 'rgba(255, 241, 242, .96)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(225, 29, 72, .32)';
+      ctx.stroke();
+      ctx.fillStyle = '#be123c';
+      ctx.font = '600 10.5px ui-monospace, "JetBrains Mono", monospace';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`轮廓结构无效 · ${errors.length} 个问题`, bx + 22, by + bh - 25);
+      ctx.restore();
+    }
+
+    // 空白画布的引导层（自定义图形入口）
+    const totalPoints = state.contours.reduce((n, c) => n + c.length, 0);
+    if (totalPoints === 0 && errors.length === 0) {
+      ctx.save();
+      const cx = bx + bw / 2;
+      const cy = by + bh / 2;
+      const s = Math.min(1, bw / 420);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.beginPath();
+      ctx.arc(cx, cy - 46 * s, 22 * s, 0, TAU);
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = 'rgba(194, 113, 12, .48)';
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#c2710c';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 7 * s, cy - 46 * s); ctx.lineTo(cx + 7 * s, cy - 46 * s);
+      ctx.moveTo(cx, cy - 53 * s); ctx.lineTo(cx, cy - 39 * s);
+      ctx.stroke();
+
+      ctx.fillStyle = '#142235';
+      ctx.font = `650 ${13 * s}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+      ctx.fillText('开始绘制自定义图形', cx, cy + 2 * s);
+      ctx.fillStyle = '#5d7088';
+      ctx.font = `${11 * s}px "Segoe UI", "Microsoft YaHei", sans-serif`;
+      ctx.fillText('在画布中点击添加 ON 锚点，顶部可切换 CONIC / CUBIC 控制点', cx, cy + 25 * s);
+      ctx.fillStyle = 'rgba(180, 83, 9, .85)';
+      ctx.font = `${10 * s}px ui-monospace, "JetBrains Mono", monospace`;
+      ctx.fillText('拖动控制点调整曲线 · 轮廓自动闭合', cx, cy + 45 * s);
+      ctx.restore();
+    }
+  }
+
+  function scheduleRender() {
+    if (rafId) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      drawCanvas();
+      updateInspector();
+      updateStatus();
+      updateCode();
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * 坐标转换 / 命中测试
+   * ------------------------------------------------------------------------ */
+  function toLogical(e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left - view.ox) / view.scale;
+    const y = (e.clientY - rect.top - view.oy) / view.scale;
+    return { x, y };
+  }
+
+  function clampLogical(v, max) {
+    return Math.max(0, Math.min(max, v));
+  }
+
+  function toUnits(px, py) {
+    let x = clampLogical(px, state.surfW);
+    let y = clampLogical(py, state.surfH);
+    if (state.showSnap) {
+      x = Math.round(x);
+      y = Math.round(y);
+    }
+    return { x: Math.round(x * U), y: Math.round(y * U) };
+  }
+
+  function hitTest(logical) {
+    let best = null;
+    let bestDist = Infinity;
+    const maxDist = Math.max(5, 13 / view.scale);
+    state.contours.forEach((pts, ci) => {
+      pts.forEach((p, pi) => {
+        const dx = p.x / U - logical.x;
+        const dy = p.y / U - logical.y;
+        const d = dx * dx + dy * dy;
+        if (d <= maxDist * maxDist && d < bestDist) {
+          bestDist = d;
+          best = { ci, pi };
+        }
+      });
+    });
+    return best;
+  }
+
+  const hitCtx = document.createElement('canvas').getContext('2d');
+  hitCtx.canvas.width = 1024;
+  hitCtx.canvas.height = 1024;
+
+  function path2DFromCommands(commands, factor = 1) {
+    const k = factor / U;
+    const path = new Path2D();
+    for (const cmd of commands) {
+      if (cmd.op === 'M') path.moveTo(cmd.x * k, cmd.y * k);
+      else if (cmd.op === 'L') path.lineTo(cmd.x * k, cmd.y * k);
+      else if (cmd.op === 'Q') path.quadraticCurveTo(cmd.cx * k, cmd.cy * k, cmd.x * k, cmd.y * k);
+      else if (cmd.op === 'C') path.bezierCurveTo(cmd.c1x * k, cmd.c1y * k, cmd.c2x * k, cmd.c2y * k, cmd.x * k, cmd.y * k);
+      else if (cmd.op === 'Z') path.closePath();
+    }
+    return path;
+  }
+
+  function hitShape(logical) {
+    const { commands, errors } = buildOutline(state.contours);
+    if (errors.length || !commands.length) return false;
+    const k = Math.min(1024 / state.surfW, 1024 / state.surfH) * 0.98;
+    const path = path2DFromCommands(commands, k);
+    const px = logical.x * k;
+    const py = logical.y * k;
+    const rule = state.fillRule === 'evenodd' ? 'evenodd' : 'nonzero';
+    if (hitCtx.isPointInPath(path, px, py, rule)) return true;
+    hitCtx.lineWidth = Math.max(2, (12 / Math.max(0.5, view.scale)) * k);
+    hitCtx.lineJoin = 'round';
+    hitCtx.lineCap = 'round';
+    return hitCtx.isPointInStroke(path, px, py);
+  }
+
+  function contoursBoundsUnits() {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    state.contours.forEach(pts => {
+      pts.forEach(p => {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      });
+    });
+    if (!Number.isFinite(minX)) return null;
+    return { minX, minY, maxX, maxY };
+  }
+
+  /* --------------------------------------------------------------------------
+   * 编辑操作
+   * ------------------------------------------------------------------------ */
+  let drag = null;
+
+  function selectPoint(ci, pi) {
+    state.selected = { ci, pi };
+    state.shapeSelected = false;
+    state.activeContour = ci;
+    scheduleRender();
+  }
+
+  function addPointAt(logical) {
+    const pos = toUnits(logical.x, logical.y);
+    pushUndo();
+    markCustomPreset();
+    if (state.activeContour < 0 || state.activeContour >= state.contours.length) {
+      state.contours.push([]);
+      state.activeContour = state.contours.length - 1;
+    }
+    const contour = state.contours[state.activeContour];
+    let insertAt = contour.length;
+    if (state.selected && state.selected.ci === state.activeContour) {
+      insertAt = state.selected.pi + 1;
+    }
+    contour.splice(insertAt, 0, { x: pos.x, y: pos.y, tag: state.penTag });
+    state.selected = { ci: state.activeContour, pi: insertAt };
+    state.shapeSelected = false;
+    scheduleRender();
+  }
+
+  function newContour() {
+    pushUndo();
+    markCustomPreset();
+    const last = state.contours[state.contours.length - 1];
+    if (!last || last.length > 0) {
+      state.contours.push([]);
+    }
+    state.activeContour = state.contours.length - 1;
+    state.selected = null;
+    state.shapeSelected = false;
+    state.tool = 'pen';
+    syncControls();
+    scheduleRender();
+  }
+
+  function deleteSelectedPoint() {
+    const sel = getSelectedPoint();
+    if (!sel) return;
+    pushUndo();
+    markCustomPreset();
+    const contour = state.contours[sel.ci];
+    contour.splice(sel.pi, 1);
+    state.shapeSelected = false;
+    if (contour.length === 0) {
+      state.contours.splice(sel.ci, 1);
+      state.activeContour = Math.max(0, Math.min(state.activeContour, state.contours.length - 1));
+      state.selected = null;
+    } else {
+      state.selected = { ci: sel.ci, pi: Math.min(sel.pi, contour.length - 1) };
+    }
+    scheduleRender();
+  }
+
+  function setPointTag(tag) {
+    const sel = getSelectedPoint();
+    if (!sel || sel.point.tag === tag) return;
+    pushUndo();
+    markCustomPreset();
+    sel.point.tag = tag;
+    scheduleRender();
+  }
+
+  function setSelectedCoords(xPx, yPx) {
+    const sel = getSelectedPoint();
+    if (!sel) return;
+    const x = Math.round(clampLogical(xPx, state.surfW) * U);
+    const y = Math.round(clampLogical(yPx, state.surfH) * U);
+    if (sel.point.x === x && sel.point.y === y) return;
+    pushUndo();
+    markCustomPreset();
+    sel.point.x = x;
+    sel.point.y = y;
+    scheduleRender();
+  }
+
+  function setTool(tool) {
+    state.tool = tool;
+    syncControls();
+    updateCanvasCursor();
+    scheduleRender();
+  }
+
+  function loadPreset(name) {
+    const preset = PRESETS[name];
+    if (!preset) return;
+    pushUndo();
+    const fitScale = Math.min(state.surfW / DESIGN_W, state.surfH / DESIGN_H);
+    const fitOffX = (state.surfW - DESIGN_W * fitScale) / 2;
+    const fitOffY = (state.surfH - DESIGN_H * fitScale) / 2;
+    state.contours = preset.contours.map(c => c.map(p => ({
+      x: Math.round(p.x * fitScale + fitOffX * U),
+      y: Math.round(p.y * fitScale + fitOffY * U),
+      tag: p.tag,
+    })));
+    state.fillRule = preset.fillRule;
+    state.activeContour = 0;
+    state.selected = null;
+    state.shapeSelected = false;
+    state.tool = 'select';
+    state.presetName = name;
+    hoverPoint = null;
+    syncControls();
+    updatePresetButtons(name);
+    updateCanvasCursor();
+    scheduleRender();
+    const activeBtn = document.querySelector(`.preset-btn[data-preset="${name}"]`);
+    showToast(`已载入预设 · ${activeBtn ? activeBtn.dataset.label : name}`);
+    if (canvas.animate) {
+      canvas.animate(
+        [{ opacity: .4, transform: 'scale(.985)' }, { opacity: 1, transform: 'scale(1)' }],
+        { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }
+      );
+    }
+  }
+
+  function startCustom() {
+    pushUndo();
+    state.contours = [[]];
+    state.activeContour = 0;
+    state.selected = null;
+    state.shapeSelected = false;
+    state.tool = 'pen';
+    state.penTag = 'ON';
+    state.fillRule = 'nonzero';
+    state.presetName = 'custom';
+    hoverPoint = null;
+    syncControls();
+    updatePresetButtons('custom');
+    updateCanvasCursor();
+    scheduleRender();
+    showToast('已进入自定义绘制 · 点击画布添加 ON 点');
+  }
+
+  function updatePresetButtons(activeName) {
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.preset === activeName);
+    });
+  }
+
+  /* --------------------------------------------------------------------------
+   * 指针交互
+   * ------------------------------------------------------------------------ */
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    canvas.focus({ preventScroll: true });
+    const logical = toLogical(e);
+    const hit = hitTest(logical);
+
+    if (hit) {
+      selectPoint(hit.ci, hit.pi);
+      drag = {
+        type: 'point',
+        ci: hit.ci,
+        pi: hit.pi,
+        prev: serializeDoc(),
+        pushed: false,
+      };
+      canvas.setPointerCapture(e.pointerId);
+      updateCanvasCursor(hit, false);
+      return;
+    }
+
+    if (state.tool === 'select' && hitShape(logical)) {
+      const prev = serializeDoc();
+      const bounds = contoursBoundsUnits();
+      state.selected = null;
+      state.shapeSelected = true;
+      drag = {
+        type: 'shape',
+        prev,
+        pushed: false,
+        start: logical,
+        originals: state.contours.map(c => c.map(p => ({ ...p }))),
+        bounds,
+      };
+      canvas.setPointerCapture(e.pointerId);
+      updateCanvasCursor(null, true);
+      scheduleRender();
+      return;
+    }
+
+    if (state.tool === 'pen') {
+      addPointAt(logical);
+      return;
+    }
+
+    if (state.selected || state.shapeSelected) {
+      state.selected = null;
+      state.shapeSelected = false;
+      scheduleRender();
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    const logical = toLogical(e);
+    if (drag) {
+      if (drag.type === 'shape') {
+        let dx = Math.round((logical.x - drag.start.x) * U);
+        let dy = Math.round((logical.y - drag.start.y) * U);
+        if (state.showSnap) {
+          dx = Math.round(dx / U) * U;
+          dy = Math.round(dy / U) * U;
+        }
+        if (drag.bounds) {
+          const maxW = state.surfW * U;
+          const maxH = state.surfH * U;
+          dx = Math.max(-drag.bounds.minX, Math.min(maxW - drag.bounds.maxX, dx));
+          dy = Math.max(-drag.bounds.minY, Math.min(maxH - drag.bounds.maxY, dy));
+        }
+        if (!drag.pushed) {
+          if (dx === 0 && dy === 0) return;
+          history.undo.push(drag.prev);
+          if (history.undo.length > history.limit) history.undo.shift();
+          history.redo.length = 0;
+          drag.pushed = true;
+          markCustomPreset();
+          updateHistoryButtons();
+        }
+        state.contours.forEach((pts, ci) => {
+          pts.forEach((p, pi) => {
+            const o = drag.originals[ci][pi];
+            p.x = o.x + dx;
+            p.y = o.y + dy;
+          });
+        });
+        scheduleRender();
+        return;
+      }
+
+      const sel = getSelectedPoint();
+      if (!sel) return;
+      const pos = toUnits(logical.x, logical.y);
+      if (!drag.pushed) {
+        if (pos.x === sel.point.x && pos.y === sel.point.y) return;
+        history.undo.push(drag.prev);
+        if (history.undo.length > history.limit) history.undo.shift();
+        history.redo.length = 0;
+        drag.pushed = true;
+        markCustomPreset();
+        updateHistoryButtons();
+      }
+      sel.point.x = pos.x;
+      sel.point.y = pos.y;
+      scheduleRender();
+      return;
+    }
+
+    const hit = hitTest(logical);
+    let hitShapeNow = false;
+    if (!hit && state.tool === 'select') hitShapeNow = hitShape(logical);
+    const pointChanged = (hit && hoverPoint)
+      ? (hit.ci !== hoverPoint.ci || hit.pi !== hoverPoint.pi)
+      : (!!hit !== !!hoverPoint);
+    const shapeChanged = hitShapeNow !== hoverShape;
+    hoverPoint = hit;
+    hoverShape = hitShapeNow;
+    if (pointChanged || shapeChanged) scheduleRender();
+    updateCanvasCursor(hit, hitShapeNow);
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    if (drag) {
+      try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+      drag = null;
+      scheduleRender();
+    }
+    updateCanvasCursor();
+  });
+
+  canvas.addEventListener('pointercancel', () => {
+    drag = null;
+    updateCanvasCursor();
+    scheduleRender();
+  });
+
+  canvas.addEventListener('pointerleave', () => {
+    if (hoverPoint || hoverShape) {
+      hoverPoint = null;
+      hoverShape = false;
+      scheduleRender();
+    }
+    updateCanvasCursor(null, false);
+  });
+
+  function updateCanvasCursor(hit = hoverPoint, shapeHover = hoverShape) {
+    if (drag) {
+      canvas.style.cursor = 'grabbing';
+    } else if (hit) {
+      canvas.style.cursor = 'pointer';
+    } else if (state.tool === 'pen') {
+      canvas.style.cursor = 'crosshair';
+    } else if (shapeHover) {
+      canvas.style.cursor = 'move';
+    } else {
+      canvas.style.cursor = 'default';
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+   * 键盘快捷键
+   * ------------------------------------------------------------------------ */
+  window.addEventListener('keydown', (e) => {
+    const target = e.target;
+    if (e.key === 'Escape') {
+      const pop = document.getElementById('colorPopover');
+      if (pop && !pop.hidden) {
+        pop.hidden = true;
+        document.getElementById('colorTrigger').setAttribute('aria-expanded', 'false');
+        return;
+      }
+    }
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
+
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) redo(); else undo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === 'c') {
+      // 不拦截普通复制文本；只有画布聚焦时才复制代码
+      if (document.activeElement === canvas) {
+        e.preventDefault();
+        copyCode();
+      }
+      return;
+    }
+
+    if (e.key === 'v' || e.key === 'V') { setTool('select'); return; }
+    if (e.key === 'p' || e.key === 'P') { setTool('pen'); return; }
+    if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newContour(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      if (state.selected) { e.preventDefault(); deleteSelectedPoint(); }
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (state.tool === 'pen') setTool('select');
+      else if (state.selected || state.shapeSelected) {
+        state.selected = null;
+        state.shapeSelected = false;
+        scheduleRender();
+      }
+      return;
+    }
+    if ((state.selected || state.shapeSelected) && e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      const step = e.shiftKey ? 8 * U : U;
+      let dx = 0, dy = 0;
+      if (e.key === 'ArrowLeft') dx = -step;
+      if (e.key === 'ArrowRight') dx = step;
+      if (e.key === 'ArrowUp') dy = -step;
+      if (e.key === 'ArrowDown') dy = step;
+      if (state.shapeSelected) {
+        const bounds = contoursBoundsUnits();
+        if (!bounds) return;
+        const maxW = state.surfW * U;
+        const maxH = state.surfH * U;
+        dx = Math.max(-bounds.minX, Math.min(maxW - bounds.maxX, dx));
+        dy = Math.max(-bounds.minY, Math.min(maxH - bounds.maxY, dy));
+        if (dx === 0 && dy === 0) return;
+        pushUndo();
+        markCustomPreset();
+        state.contours.forEach(pts => pts.forEach(p => { p.x += dx; p.y += dy; }));
+        scheduleRender();
+        return;
+      }
+      const sel = getSelectedPoint();
+      if (!sel) return;
+      pushUndo();
+      markCustomPreset();
+      sel.point.x = Math.round(clampLogical(sel.point.x / U + dx / U, state.surfW) * U);
+      sel.point.y = Math.round(clampLogical(sel.point.y / U + dy / U, state.surfH) * U);
+      scheduleRender();
+    }
+  });
+
+  /* --------------------------------------------------------------------------
+   * 代码生成 & 语法高亮
+   * ------------------------------------------------------------------------ */
+  function padNum(n, width) {
+    return String(n).padStart(width, ' ');
+  }
+
+  function generateCode() {
+    const points = [];
+    const tags = [];
+    const ends = [];
+    const contourIndex = [];
+
+    state.contours.forEach((pts, ci) => {
+      if (!pts.length) return;
+      pts.forEach((p) => {
+        points.push(p);
+        tags.push(p.tag);
+        contourIndex.push(ci);
+      });
+      ends.push(points.length - 1);
+    });
+
+    const lines = [];
+    lines.push('/* IPGUI 矢量轮廓参数 · Outline Studio 自动生成 */');
+    lines.push(`/* surf 尺寸 ${state.surfW} × ${state.surfH} px，坐标 26.6 定点，y 向下 */`);
+
+    if (points.length === 0) {
+      lines.push('');
+      lines.push('/* 当前画布为空：请使用预设或钢笔工具添加轮廓点 */');
+      lines.push('static const ipgui_outline_t g_outline = {');
+      lines.push('    .points      = (ipgui_spoint_t *)0,');
+      lines.push('    .point_num   = 0,');
+      lines.push('    .contour_num = 0,');
+      lines.push('    .contours    = (u16_t *)0,');
+      lines.push('    .point_tags  = (u8_t *)0,');
+      lines.push('};');
+      return lines.join('\n');
+    }
+
+    lines.push('');
+    lines.push('static ipgui_spoint_t g_points[] = {');
+    points.forEach((p, i) => {
+      const px = (p.x / U).toFixed(2);
+      const py = (p.y / U).toFixed(2);
+      const cTag = TAG[p.tag].label;
+      const coord = `{ ${padNum(p.x, 6)}, ${padNum(p.y, 6)} }`;
+      lines.push(`    ${coord},  /* P${String(i).padEnd(2)} ${cTag.padEnd(5)} (${px}, ${py}) */`);
+    });
+    lines.push('};');
+    lines.push('');
+    lines.push('static u8_t g_point_tags[] = {');
+    for (let i = 0; i < tags.length; i += 4) {
+      const chunk = tags.slice(i, i + 4).map(t => TAG[t].code);
+      const comma = i + 4 < tags.length ? ',' : '';
+      lines.push(`    ${chunk.join(', ')}${comma}`);
+    }
+    lines.push('};');
+    lines.push('');
+    lines.push('static u16_t g_contours[] = { ' + ends.join(', ') + ' };');
+    lines.push('');
+    lines.push('static const ipgui_outline_t g_outline = {');
+    lines.push(`    .points      = g_points,`);
+    lines.push(`    .point_num   = ${points.length},`);
+    lines.push(`    .contour_num = ${ends.length},`);
+    lines.push(`    .contours    = g_contours,`);
+    lines.push(`    .point_tags  = g_point_tags,`);
+    lines.push('};');
+    lines.push('');
+    lines.push('/* 示例填充样式：可替换为渐变或图像 paint */');
+    const rgb = hexToRgb(state.color);
+    lines.push('ipgui_vector_style_t style = {0};');
+    lines.push('style.paint.type = IPGUI_PAINT_COLOR;');
+    lines.push(`style.paint.src.color.r = ${rgb.r};`);
+    lines.push(`style.paint.src.color.g = ${rgb.g};`);
+    lines.push(`style.paint.src.color.b = ${rgb.b};`);
+    lines.push('style.paint.src.color.a = 255;');
+    lines.push(`style.opacity    = ${state.opacity};`);
+    lines.push('style.blend_mode = IPGUI_BLEND_NORMAL;');
+    lines.push(`style.fill_rule  = ${state.fillRule === 'evenodd' ? 'IPGUI_FILL_RULE_EVENODD' : 'IPGUI_FILL_RULE_NONZERO'};`);
+    lines.push('');
+    lines.push('ipgui_draw_vector(&surf, NULL, &g_outline, &style);');
+    return lines.join('\n');
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function highlightC(code) {
+    const tokenRe = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*)|("(?:\\.|[^"\\])*")|(0x[0-9a-fA-F]+|\b\d+\b)|(\b(?:static|const|void|return|if|else|for|while|struct|typedef)\b)|(\b(?:ipgui_spoint_t|ipgui_outline_t|ipgui_vector_style_t|u8_t|u16_t|u32_t|s32_t|int)\b)|(\bIPGUI_[A-Z0-9_]+\b)/g;
+    let out = '';
+    let last = 0;
+    let m;
+    while ((m = tokenRe.exec(code))) {
+      out += escapeHtml(code.slice(last, m.index));
+      let cls = '';
+      if (m[1]) cls = 'tok-comment';
+      else if (m[2]) cls = 'tok-str';
+      else if (m[3]) cls = 'tok-num';
+      else if (m[4]) cls = 'tok-key';
+      else if (m[5]) cls = 'tok-type';
+      else if (m[6]) cls = 'tok-macro';
+      out += `<span class="${cls}">${escapeHtml(m[0])}</span>`;
+      last = tokenRe.lastIndex;
+    }
+    out += escapeHtml(code.slice(last));
+    return out;
+  }
+
+  function updateCode() {
+    const raw = generateCode();
+    const lines = raw.split('\n');
+    const html = lines.map((line, i) =>
+      `<span class="code-line"><span class="num">${i + 1}</span>${highlightC(line)}</span>`
+    ).join('\n');
+    const codeEl = document.getElementById('codeOutput');
+    codeEl.innerHTML = html;
+  }
+
+  async function copyCode() {
+    const text = generateCode();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch (_) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+    }
+    showToast('C 代码已复制到剪贴板');
+  }
+
+  function downloadCode() {
+    const blob = new Blob([generateCode() + '\n'], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'outline_demo.c';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('已下载 outline_demo.c');
+  }
+
+  /* --------------------------------------------------------------------------
+   * 面板 / 状态更新
+   * ------------------------------------------------------------------------ */
+  function updateInspector() {
+    const sel = getSelectedPoint();
+    const empty = document.getElementById('pointEmpty');
+    const form = document.getElementById('pointForm');
+    if (!sel) {
+      empty.hidden = false;
+      form.hidden = true;
+      if (state.shapeSelected) {
+        empty.innerHTML = '已选中<b>整个图形</b>。拖动图形任意位置可整体移动；按 <kbd>Esc</kbd> 取消选择。<br>也可以继续点击单个点进行精细编辑。';
+      } else {
+        empty.innerHTML = '在画布上选择一个点，或按 <kbd>P</kbd> 切换到钢笔工具添加新点。<br>轮廓会自动闭合；26.6 坐标的 1 像素 = 64 单位。';
+      }
+      return;
+    }
+    empty.hidden = true;
+    form.hidden = false;
+
+    const p = sel.point;
+    const tag = p.tag;
+    document.getElementById('inspectorDot').className = `tag-dot ${tag}`;
+    document.getElementById('pointName').textContent = `P${flatIndex(sel.ci, sel.pi)} · 轮廓 ${sel.ci + 1}`;
+    document.getElementById('fixedCoords').textContent = `(${p.x}, ${p.y})`;
+    document.querySelectorAll('#inspectorTagControl button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tag === tag);
+    });
+    const inputX = document.getElementById('inputX');
+    const inputY = document.getElementById('inputY');
+    inputX.max = state.surfW;
+    inputY.max = state.surfH;
+    if (document.activeElement !== inputX) inputX.value = (p.x / U).toFixed(2);
+    if (document.activeElement !== inputY) inputY.value = (p.y / U).toFixed(2);
+    document.getElementById('deletePointInline').disabled = false;
+    document.getElementById('deletePointBtn').disabled = false;
+  }
+
+  function flatIndex(ci, pi) {
+    let idx = 0;
+    for (let c = 0; c < ci; c++) idx += state.contours[c].length;
+    return idx + pi;
+  }
+
+  function updateStatus() {
+    const { errors } = buildOutline(state.contours);
+    const totalPoints = state.contours.reduce((n, c) => n + c.length, 0);
+    const nonEmptyContours = state.contours.filter(c => c.length > 0).length;
+    document.getElementById('pointCountMeta').textContent = `${totalPoints} PTS`;
+    document.getElementById('contourCountMeta').textContent = `${nonEmptyContours} CONTOURS`;
+
+    const dot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const box = document.getElementById('validationBox');
+    const icon = document.getElementById('validationIcon');
+    const text = document.getElementById('validationText');
+
+    if (totalPoints === 0) {
+      dot.className = 'status-dot warn';
+      if (state.tool === 'pen') {
+        statusText.textContent = `自定义绘制 · 点击画布添加 ${state.penTag} 点`;
+        text.textContent = `在画布中点击添加第一个点；顶部“新点”可切换 ON / CONIC / CUBIC。`;
+      } else {
+        statusText.textContent = '画布为空 · 点击顶部“自定义图形”或按 P 使用钢笔工具';
+        text.textContent = '当前没有轮廓点。点击顶部“＋ 自定义图形”从空白开始，或选择预设图形。';
+      }
+      box.className = 'validation-box warn';
+      icon.textContent = '!';
+      return;
+    }
+
+    if (errors.length > 0) {
+      dot.className = 'status-dot err';
+      statusText.textContent = `轮廓结构有 ${errors.length} 个问题，修正后即可渲染`;
+      box.className = 'validation-box err';
+      icon.textContent = '!';
+      text.innerHTML = `<ul class="validation-list">${errors.slice(0, 3).map(e => `<li>${escapeHtml(e)}</li>`).join('')}</ul>`;
+      return;
+    }
+
+    dot.className = 'status-dot';
+    if (state.tool === 'pen') {
+      statusText.textContent = `添加 ${state.penTag} 点 · 点击画布继续添加`;
+    } else if (state.shapeSelected) {
+      statusText.textContent = '已选中整个图形 · 拖动图形任意位置整体移动';
+    } else if (state.selected) {
+      const sel = getSelectedPoint();
+      statusText.textContent = `已选中 P${flatIndex(sel.ci, sel.pi)} · ${sel.point.tag} 点`;
+    } else {
+      statusText.textContent = '点击图形可整体选中并移动 · 拖动控制点编辑曲线';
+    }
+
+    box.className = 'validation-box ok';
+    icon.textContent = '✓';
+    text.textContent = '轮廓合法，可直接用于 ipgui_draw_vector';
+  }
+
+  function syncControls() {
+    document.getElementById('selectTool').classList.toggle('active', state.tool === 'select');
+    document.getElementById('penTool').classList.toggle('active', state.tool === 'pen');
+    document.getElementById('selectTool').setAttribute('aria-pressed', String(state.tool === 'select'));
+    document.getElementById('penTool').setAttribute('aria-pressed', String(state.tool === 'pen'));
+
+    document.querySelectorAll('#penTagControl button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.tag === state.penTag);
+    });
+    document.querySelectorAll('#fillRuleControl button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.rule === state.fillRule);
+    });
+    document.querySelectorAll('.toggle-btn').forEach(btn => {
+      btn.classList.toggle('active', !!state[btn.dataset.toggle]);
+    });
+    syncColorUI();
+    document.getElementById('opacityInput').value = state.opacity;
+    document.getElementById('opacityOutput').textContent = state.opacity;
+    document.getElementById('deletePointBtn').disabled = !state.selected;
+    document.getElementById('deletePointInline').disabled = !state.selected;
+    syncSurfInputs();
+    updateCanvasCursor();
+  }
+
+  let toastTimer = 0;
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    document.getElementById('toastText').textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2100);
+  }
+
+  /* --------------------------------------------------------------------------
+   * 事件绑定
+   * ------------------------------------------------------------------------ */
+  document.querySelectorAll('.preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.preset === 'custom') startCustom();
+      else loadPreset(btn.dataset.preset);
+    });
+  });
+
+  document.getElementById('selectTool').addEventListener('click', () => setTool('select'));
+  document.getElementById('penTool').addEventListener('click', () => setTool('pen'));
+  document.getElementById('newContourBtn').addEventListener('click', newContour);
+  document.getElementById('deletePointBtn').addEventListener('click', deleteSelectedPoint);
+  document.getElementById('deletePointInline').addEventListener('click', deleteSelectedPoint);
+  document.getElementById('undoBtn').addEventListener('click', undo);
+  document.getElementById('redoBtn').addEventListener('click', redo);
+  document.getElementById('copyBtn').addEventListener('click', copyCode);
+  document.getElementById('copyBtn2').addEventListener('click', copyCode);
+  document.getElementById('downloadBtn').addEventListener('click', downloadCode);
+
+  document.querySelectorAll('#penTagControl button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.penTag = btn.dataset.tag;
+      if (state.tool !== 'pen') setTool('pen');
+      syncControls();
+      scheduleRender();
+    });
+  });
+
+  document.querySelectorAll('#fillRuleControl button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (state.fillRule === btn.dataset.rule) return;
+      pushUndo();
+      state.fillRule = btn.dataset.rule;
+      syncControls();
+      scheduleRender();
+    });
+  });
+
+  document.querySelectorAll('.toggle-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state[btn.dataset.toggle] = !state[btn.dataset.toggle];
+      syncControls();
+      scheduleRender();
+    });
+  });
+
+  document.querySelectorAll('#inspectorTagControl button').forEach(btn => {
+    btn.addEventListener('click', () => setPointTag(btn.dataset.tag));
+  });
+
+  document.getElementById('surfWInput').addEventListener('change', (e) => {
+    applySurfSize(parseInt(e.target.value, 10), state.surfH);
+  });
+  document.getElementById('surfHInput').addEventListener('change', (e) => {
+    applySurfSize(state.surfW, parseInt(e.target.value, 10));
+  });
+  document.getElementById('surfWInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.target.blur();
+  });
+  document.getElementById('surfHInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') e.target.blur();
+  });
+
+  document.getElementById('inputX').addEventListener('change', (e) => {
+    const sel = getSelectedPoint();
+    if (!sel) return;
+    const v = parseFloat(e.target.value);
+    if (!Number.isFinite(v)) { updateInspector(); return; }
+    setSelectedCoords(v, sel.point.y / U);
+  });
+  document.getElementById('inputY').addEventListener('change', (e) => {
+    const sel = getSelectedPoint();
+    if (!sel) return;
+    const v = parseFloat(e.target.value);
+    if (!Number.isFinite(v)) { updateInspector(); return; }
+    setSelectedCoords(sel.point.x / U, v);
+  });
+
+  document.querySelectorAll('#swatches .swatch').forEach(btn => {
+    btn.addEventListener('click', () => {
+      setColor(btn.dataset.color);
+    });
+  });
+
+  /* 自定义选色器 + EyeDropper 吸管 */
+  (function setupColorPicker() {
+    const trigger = document.getElementById('colorTrigger');
+    const popover = document.getElementById('colorPopover');
+    const closeBtn = document.getElementById('colorPopoverClose');
+    const sv = document.getElementById('svCanvas');
+    const hueSlider = document.getElementById('hueSlider');
+    const hexInput = document.getElementById('hexInput');
+    const native = document.getElementById('nativeColor');
+    const eyeBtn = document.getElementById('eyedropperBtn');
+
+    if (!window.EyeDropper) {
+      eyeBtn.disabled = true;
+      eyeBtn.title = '当前浏览器不支持屏幕吸管，可使用右侧系统选色器';
+    }
+
+    function positionPopover() {
+      const rect = trigger.getBoundingClientRect();
+      const pw = popover.offsetWidth || 272;
+      const ph = popover.offsetHeight || 300;
+      let left = rect.left;
+      if (left + pw > window.innerWidth - 12) left = window.innerWidth - pw - 12;
+      left = Math.max(12, left);
+      let top = rect.top - ph - 10;
+      if (top < 12) top = rect.bottom + 10;
+      top = Math.max(12, Math.min(top, window.innerHeight - ph - 12));
+      popover.style.left = left + 'px';
+      popover.style.top = top + 'px';
+    }
+
+    function openPopover() {
+      popover.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      syncColorUI();
+      drawSvCanvas();
+      positionPopover();
+    }
+
+    function closePopover() {
+      popover.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (popover.hidden) openPopover(); else closePopover();
+    });
+    closeBtn.addEventListener('click', closePopover);
+
+    document.addEventListener('pointerdown', (e) => {
+      if (popover.hidden) return;
+      if (popover.contains(e.target) || trigger.contains(e.target)) return;
+      closePopover();
+    });
+    window.addEventListener('resize', () => {
+      if (!popover.hidden) positionPopover();
+    });
+
+    let svDragging = false;
+    function updateFromSv(e) {
+      const rect = sv.getBoundingClientRect();
+      const s = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const v = Math.max(0, Math.min(1, 1 - (e.clientY - rect.top) / rect.height));
+      pickerHsv.s = s;
+      pickerHsv.v = v;
+      applyPickerColor();
+    }
+    sv.addEventListener('pointerdown', (e) => {
+      svDragging = true;
+      try { sv.setPointerCapture(e.pointerId); } catch (_) {}
+      updateFromSv(e);
+    });
+    sv.addEventListener('pointermove', (e) => {
+      if (svDragging) updateFromSv(e);
+    });
+    sv.addEventListener('pointerup', () => { svDragging = false; });
+    sv.addEventListener('pointercancel', () => { svDragging = false; });
+
+    hueSlider.addEventListener('input', () => {
+      pickerHsv.h = parseFloat(hueSlider.value) || 0;
+      applyPickerColor();
+    });
+
+    hexInput.addEventListener('input', () => {
+      const normalized = normalizeHex(hexInput.value);
+      if (!normalized) return;
+      state.color = normalized;
+      pickerHsv = rgbToHsv(hexToRgb(normalized).r, hexToRgb(normalized).g, hexToRgb(normalized).b);
+      svHueRendered = -1;
+      syncColorUI();
+      scheduleRender();
+    });
+    hexInput.addEventListener('blur', () => {
+      const normalized = normalizeHex(hexInput.value) || state.color;
+      hexInput.value = normalized.slice(1).toUpperCase();
+    });
+    hexInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') hexInput.blur();
+    });
+
+    native.addEventListener('input', () => setColor(native.value));
+
+    eyeBtn.addEventListener('click', async () => {
+      if (!window.EyeDropper) return;
+      try {
+        const dropper = new window.EyeDropper();
+        const result = await dropper.open();
+        if (result && result.sRGBHex) setColor(result.sRGBHex);
+      } catch (_) {
+        /* 用户取消屏幕取色 */
+      }
+    });
+  })();
+
+  document.getElementById('opacityInput').addEventListener('input', (e) => {
+    state.opacity = parseInt(e.target.value, 10);
+    document.getElementById('opacityOutput').textContent = state.opacity;
+    scheduleRender();
+  });
+
+  /* --------------------------------------------------------------------------
+   * 初始化
+   * ------------------------------------------------------------------------ */
+  const ro = new ResizeObserver(() => {
+    resizeCanvas();
+    drawCanvas();
+  });
+  ro.observe(stageWrap);
+  window.addEventListener('resize', () => {
+    resizeCanvas();
+    drawCanvas();
+  });
+
+  function init() {
+    const preset = PRESETS.heart;
+    state.contours = preset.contours.map(c => c.map(p => ({ ...p })));
+    state.fillRule = preset.fillRule;
+    state.activeContour = 0;
+    state.selected = null;
+    state.shapeSelected = false;
+    state.presetName = 'heart';
+    syncSurfInputs();
+    resizeCanvas();
+    syncControls();
+    updatePresetButtons('heart');
+    updateHistoryButtons();
+    scheduleRender();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

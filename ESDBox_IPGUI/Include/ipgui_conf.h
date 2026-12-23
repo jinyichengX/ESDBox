@@ -97,4 +97,11 @@
 #error "IPGUI_ANIM_POOL_SIZE must be greater than 0"
 #endif
 
+/* 矢量轮廓填充光栅化器（ipgui_draw_vector）的 cell 池大小（字节）。
+ * 池子越大，复杂/密集轮廓需要的横向分带次数越少；
+ * 池子越小越省静态 RAM，复杂轮廓会在内部多切几次横向带，绘制结果不变。 */
+#ifndef IPGUI_VECTOR_CELL_POOL_SIZE
+#define IPGUI_VECTOR_CELL_POOL_SIZE (2U * 1024U)
+#endif
+
 #endif

@@ -6,7 +6,6 @@ extern "C" {
 #endif
 
 #include "ipgui_core.h"
-#include "ipgui_graphic2.h"
 #include "ipgui_math.h"
 #include "ipgui_image.h"
 
