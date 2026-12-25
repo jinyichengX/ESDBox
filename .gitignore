@@ -16,3 +16,6 @@ main.c
 全力攻克盒子阴影，完成之前不准干别的 copy
 全力攻克盒子阴影，完成之前不准干别的 copy 2
 全力攻克盒子阴影，完成之前不准干别的，参考tools中的工具可视化拆解
+.screenshots/
+.vscode/
+.VSCodeCounter/
