@@ -4,8 +4,15 @@ build/
 engineering_optimization/
 for_agent_test/
 ESDBox_IPGUI/apps/
+elNET/
+RoboKit/
+lovlis/
+IPGUI_Brand/
+test_makefile/
 ESDBox_IPGUI/core/gfx/模糊可视化拆解和参考代码/
 lvgl_simulator/
+main.c.20261105.bak
+main.c
 全力攻克盒子阴影，完成之前不准干别的 copy
 全力攻克盒子阴影，完成之前不准干别的 copy 2
 全力攻克盒子阴影，完成之前不准干别的，参考tools中的工具可视化拆解

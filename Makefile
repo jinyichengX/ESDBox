@@ -97,6 +97,7 @@ csrc_dir += $(makefile_dir)/ESDBox_IPGUI/base/src\
 			$(makefile_dir)/ESDBox_IPGUI/core/misc\
 			$(makefile_dir)/ESDBox_IPGUI/charset\
 			$(makefile_dir)/ESDBox_IPGUI/core/gfx\
+			$(makefile_dir)/ESDBox_IPGUI/core/3d\
 			$(makefile_dir)/ESDBox_IPGUI/core/composite\
 			$(makefile_dir)/ESDBox_IPGUI/core/composite/blend_color\
 			$(makefile_dir)/ESDBox_IPGUI/core/composite/blend_gradient\
@@ -127,6 +128,7 @@ include_dir += $(makefile_dir)/ESDBox_IPGUI/base/inc\
 			$(makefile_dir)/ESDBox_IPGUI/port/sdl\
 			$(makefile_dir)/ESDBox_IPGUI/core/misc\
 			$(makefile_dir)/ESDBox_IPGUI/core/gfx\
+			$(makefile_dir)/ESDBox_IPGUI/core/3d\
 			$(makefile_dir)/ESDBox_IPGUI/core/composite\
 			$(makefile_dir)/ESDBox_IPGUI/core/composite/blend_color\
 			$(makefile_dir)/ESDBox_IPGUI/core/composite/blend_gradient\
@@ -156,6 +158,7 @@ link_library += SDL2main\
 #静态库，链接时加-v可以看到链接库的名称
 link_path ?= $(addprefix -L,$(link_library_dir))#静态库路径
 link_flags := $(link_path) $(addprefix -l,$(link_library)) #静态库名称
+link_flags += -lm
 
 ifneq ($(build_for_debug),0)
 c_flags += -g -O0
